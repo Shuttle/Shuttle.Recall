@@ -110,7 +110,8 @@ SET
     [SequenceNumber] = 0,
     [FailureCount] = 0,
     [DeferredUntil] = NULL,
-    [LockedAt] = NULL
+    [LockedAt] = NULL,
+    [FailureMessage] = NULL
 WHERE
     [Name] IN ({string.Join(", ", parameterNames)});
 

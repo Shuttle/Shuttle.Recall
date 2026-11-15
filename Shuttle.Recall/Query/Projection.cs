@@ -8,10 +8,11 @@ public class Projection
     public long SequenceNumber { get; set; }
     public int FailureCount { get; set; }
     public DateTimeOffset? DeferredUntil { get; set; }
+    public string? FailureMessage { get; set; }
 
     public Recall.Projection ToActual()
     {
-        return new(Name, SequenceNumber, FailureCount, DeferredUntil);
+        return new(Name, SequenceNumber, FailureCount, DeferredUntil, FailureMessage);
     }
 
     public class Specification

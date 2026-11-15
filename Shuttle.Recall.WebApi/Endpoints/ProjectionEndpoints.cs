@@ -26,6 +26,11 @@ public static class ProjectionEndpoints
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 
+        app.MapPost("/projections/clear-deferred", PostClearDeferred)
+            .WithTags("Projections")
+            .WithApiVersionSet(versionSet)
+            .MapToApiVersion(apiVersion1);
+
         return app;
     }
 
@@ -60,7 +65,8 @@ SELECT {(specification.MaximumRows > 0 ? $"TOP {specification.MaximumRows}" : st
     [Name],
     [SequenceNumber],
     [FailureCount],
-    [DeferredUntil]
+    [DeferredUntil],
+    [FailureMessage]
 FROM
     [{schemaAccessor.Schema}].[Projection]
 WHERE
@@ -102,7 +108,8 @@ ORDER BY
                 Name = reader.GetString(0),
                 SequenceNumber = reader.GetInt64(1),
                 FailureCount = reader.GetInt32(2),
-                DeferredUntil = reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3)
+                DeferredUntil = reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3),
+                FailureMessage = reader.IsDBNull(4) ? null : reader.GetString(4)
             });
         }
 
@@ -159,7 +166,8 @@ UPDATE
 SET
     [SequenceNumber] = @SequenceNumber,
     [FailureCount] = @FailureCount,
-    [DeferredUntil] = @DeferredUntil
+    [DeferredUntil] = @DeferredUntil,
+    [FailureMessage] = @FailureMessage
 WHERE
     [Name] = @Name
 ";
@@ -168,6 +176,7 @@ WHERE
         command.Parameters.Add(new SqlParameter("@SequenceNumber", model.SequenceNumber));
         command.Parameters.Add(new SqlParameter("@FailureCount", model.FailureCount));
         command.Parameters.Add(new SqlParameter("@DeferredUntil", (object?)model.DeferredUntil ?? DBNull.Value));
+        command.Parameters.Add(new SqlParameter("@FailureMessage", (object?)model.FailureMessage ?? DBNull.Value));
 
         if (connection.State != ConnectionState.Open)
         {
@@ -182,5 +191,63 @@ WHERE
         }
 
         return Results.Ok();
+    }
+
+    private static async Task<IResult> PostClearDeferred(ISqlServerStorageSchemaAccessor schemaAccessor, ISessionContext sessionContext, IEventStoreContext eventStoreContext, SqlServerStorageDbContext dbContext, ClearDeferred model, CancellationToken cancellationToken)
+    {
+        Guard.AgainstNull(sessionContext);
+        Guard.AgainstNull(eventStoreContext);
+        Guard.AgainstNull(schemaAccessor);
+        Guard.AgainstNull(dbContext);
+        Guard.AgainstNull(model);
+
+        if (!eventStoreContext.HasAccess(sessionContext))
+        {
+            return Results.Ok(new EventStoreResponse<int>());
+        }
+
+        var exception = eventStoreContext.ValidateEventStore();
+
+        if (exception != null)
+        {
+            return Results.Ok(new EventStoreResponse<int> { Exception = exception });
+        }
+
+        dbContext.Database.SetConnectionString(eventStoreContext.EventStore.ConnectionString);
+        schemaAccessor.Schema = eventStoreContext.EventStore.Schema;
+
+        var connection = dbContext.Database.GetDbConnection();
+
+        await using var command = connection.CreateCommand();
+
+        var names = model.Names.Where(name => !string.IsNullOrWhiteSpace(name)).Distinct().ToList();
+        var nameParameters = names.Select((_, index) => $"@Name{index}").ToList();
+
+        command.CommandText = $@"
+UPDATE
+    [{schemaAccessor.Schema}].[Projection]
+SET
+    [DeferredUntil] = NULL
+WHERE
+    [DeferredUntil] IS NOT NULL
+{(names.Count > 0 ? $"AND [Name] IN ({string.Join(", ", nameParameters)})" : string.Empty)}
+";
+
+        for (var index = 0; index < names.Count; index++)
+        {
+            command.Parameters.Add(new SqlParameter(nameParameters[index], names[index]));
+        }
+
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
+
+        return Results.Ok(new EventStoreResponse<int>
+        {
+            Items = [rowsAffected]
+        });
     }
 }

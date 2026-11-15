@@ -6,6 +6,7 @@ public class Projection
     public long SequenceNumber { get; set; }
     public int FailureCount { get; set; }
     public DateTimeOffset? DeferredUntil { get; set; }
+    public string? FailureMessage { get; set; }
 
     public class Specification
     {
