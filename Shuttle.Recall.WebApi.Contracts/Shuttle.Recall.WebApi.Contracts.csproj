@@ -1,27 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
-
-  <PropertyGroup>
     <Description>Shuttle.Recall web API contracts.</Description>
     <Version>23.1.0</Version>
-    <Authors>Eben Roux</Authors>
-    <Company>Shuttle</Company>
-    <Copyright>Copyright (c) 2025, Eben Roux</Copyright>
-    <PackageProjectUrl>https://github.com/Shuttle/Shuttle.Recall</PackageProjectUrl>
-    <PackageIcon>logo.png</PackageIcon>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <RepositoryUrl>https://github.com/Shuttle/Shuttle.Recall.git</RepositoryUrl>
     <PackageTags>eventsourcing eventsource event-sourcing event-source eventstore event-store</PackageTags>
-    <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Shuttle.Recall" Version="23.0.1" />
+    <PackageReference Include="Shuttle.Recall" Version="23.1.0" />
   </ItemGroup>
 
   <ItemGroup>

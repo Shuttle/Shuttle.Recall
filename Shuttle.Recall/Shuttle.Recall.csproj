@@ -1,11 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
-
   <ItemGroup>
     <Compile Remove=".package\**" />
     <EmbeddedResource Remove=".package\**" />
@@ -46,15 +40,7 @@
   <PropertyGroup>
     <Description>Event sourcing mechanism.</Description>
     <Version>23.1.0</Version>
-    <PackageProjectUrl>https://github.com/Shuttle/Shuttle.Recall</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/Shuttle/Shuttle.Recall.git</RepositoryUrl>
     <PackageTags>eventsourcing eventsource event-sourcing event-source eventstore event-store</PackageTags>
-    <Authors>Eben Roux</Authors>
-    <Company>Shuttle</Company>
-    <Copyright>Copyright (c) 2025, Eben Roux</Copyright>
-    <PackageIcon>logo.png</PackageIcon>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
   </PropertyGroup>
 
   <ItemGroup>

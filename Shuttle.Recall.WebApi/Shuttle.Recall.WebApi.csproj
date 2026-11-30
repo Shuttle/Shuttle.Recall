@@ -1,9 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
     <UserSecretsId>135b75d0-aae5-4935-9b00-c061ea407564</UserSecretsId>
   </PropertyGroup>
 
@@ -14,7 +11,7 @@
     <PackageReference Include="Microsoft.OpenApi" Version="2.13.0" />
     <PackageReference Include="Shuttle.Access.AspNetCore" Version="12.1.7" />
     <PackageReference Include="Shuttle.Mediator" Version="21.0.2" />
-    <PackageReference Include="Shuttle.Recall.SqlServer.EventProcessing" Version="23.0.2" />
+    <PackageReference Include="Shuttle.Recall.SqlServer.EventProcessing" Version="23.1.0" />
     <PackageReference Include="Scalar.AspNetCore" Version="2.19.0" />
     <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
     <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />

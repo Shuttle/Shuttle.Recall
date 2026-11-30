@@ -1,10 +1,36 @@
 <Solution>
   <Folder Name="/Solution Items/">
+    <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
     <File Path="LICENSE" />
+    <File Path="packager.json" />
     <File Path="README.md" />
   </Folder>
-  <Project Path="Shuttle.Recall.Tests/Shuttle.Recall.Tests.csproj" />
-  <Project Path="Shuttle.Recall.WebApi/Shuttle.Recall.WebApi.csproj" />
-  <Project Path="Shuttle.Recall.WebApi.Contracts/Shuttle.Recall.WebApi.Contracts.csproj" />
-  <Project Path="Shuttle.Recall/Shuttle.Recall.csproj" />
+  <Folder Name="/Core/">
+    <Project Path="Shuttle.Recall.Tests/Shuttle.Recall.Tests.csproj" />
+    <Project Path="Shuttle.Recall/Shuttle.Recall.csproj" />
+  </Folder>
+  <Folder Name="/WebApi/">
+    <Project Path="Shuttle.Recall.WebApi/Shuttle.Recall.WebApi.csproj" />
+    <Project Path="Shuttle.Recall.WebApi.Contracts/Shuttle.Recall.WebApi.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/Testing/">
+    <Project Path="Shuttle.Recall.Testing/Shuttle.Recall.Testing.csproj" />
+    <Project Path="Shuttle.Recall.Testing.Memory/Shuttle.Recall.Testing.Memory.csproj" />
+  </Folder>
+  <Folder Name="/OpenTelemetry/">
+    <Project Path="Shuttle.Recall.OpenTelemetry/Shuttle.Recall.OpenTelemetry.csproj" />
+  </Folder>
+  <Folder Name="/Storage/" />
+  <Folder Name="/Storage/SqlServer/">
+    <Project Path="Shuttle.Recall.SqlServer.Storage/Shuttle.Recall.SqlServer.Storage.csproj" />
+    <Project Path="Shuttle.Recall.SqlServer.Storage.Database/Shuttle.Recall.SqlServer.Storage.Database.csproj" />
+    <Project Path="Shuttle.Recall.SqlServer.Storage.Tests/Shuttle.Recall.SqlServer.Storage.Tests.csproj" />
+  </Folder>
+  <Folder Name="/EventProcessing/" />
+  <Folder Name="/EventProcessing/SqlServer/">
+    <Project Path="Shuttle.Recall.SqlServer.EventProcessing/Shuttle.Recall.SqlServer.EventProcessing.csproj" />
+    <Project Path="Shuttle.Recall.SqlServer.EventProcessing.Database/Shuttle.Recall.SqlServer.EventProcessing.Database.csproj" />
+    <Project Path="Shuttle.Recall.SqlServer.EventProcessing.Tests/Shuttle.Recall.SqlServer.EventProcessing.Tests.csproj" />
+  </Folder>
 </Solution>
