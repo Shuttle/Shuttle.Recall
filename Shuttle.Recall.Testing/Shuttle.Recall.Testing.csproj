@@ -3,7 +3,7 @@
   <ItemGroup>
     <PackageReference Include="Moq" Version="4.21.0" />
     <PackageReference Include="NUnit" Version="5.0.0" />
-    <PackageReference Include="Shuttle.Recall" Version="23.1.0" />
+    <ProjectReference Include="..\Shuttle.Recall\Shuttle.Recall.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 using Moq;
 using NUnit.Framework;
 using Shuttle.Contract;
-using Shuttle.Pipelines;
+using Shuttle.Middleware;
 using Shuttle.Streams;
 using JsonSerializer = Shuttle.Serialization.JsonSerializer;
 
@@ -64,7 +64,7 @@ public class EventProcessorFixture
             return new(projection, primitiveEvent);
         }
 
-        projectionService.Setup(m => m.RetrieveAsync(It.IsAny<IPipelineContext<RetrieveEvent>>(), It.IsAny<CancellationToken>())).Returns(GetProjectionEvent);
+        projectionService.Setup(m => m.RetrieveAsync(It.IsAny<IMiddlewareContext<EventProcessingState>>(), It.IsAny<CancellationToken>())).Returns(GetProjectionEvent);
 
         services.AddSingleton(projectionService.Object);
 

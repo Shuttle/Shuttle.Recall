@@ -2,7 +2,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Shuttle.Contract;
-using Shuttle.Pipelines;
+using Shuttle.Middleware;
 using Shuttle.Threading;
 
 namespace Shuttle.Recall.Testing.Memory.Fakes;
@@ -12,7 +12,7 @@ namespace Shuttle.Recall.Testing.Memory.Fakes;
 ///     worry about.
 /// </summary>
 public class MemoryProjectionEventService(IOptions<RecallOptions> recallOptions, IPrimitiveEventStore primitiveEventStore, IEventProcessorConfiguration eventProcessorConfiguration, ILogger<MemoryProjectionEventService>? logger = null)
-    : IProjectionEventService, IPipelineObserver<ThreadPoolsStarted>
+    : IProjectionEventService
 {
     private readonly List<ProjectionExecutionContext> _projectionExecutionContexts = [];
     private readonly IEventProcessorConfiguration _eventProcessorConfiguration = Guard.AgainstNull(eventProcessorConfiguration);
@@ -23,9 +23,9 @@ public class MemoryProjectionEventService(IOptions<RecallOptions> recallOptions,
     private int[] _managedThreadIds = [];
     private int _roundRobinIndex;
 
-    public async Task ExecuteAsync(IPipelineContext<ThreadPoolsStarted> pipelineContext, CancellationToken cancellationToken = default)
+    public async Task RegisterProcessorThreadsAsync(IProcessorThreadPool processorThreadPool, CancellationToken cancellationToken = default)
     {
-        var processorThreadPool = Guard.AgainstNull(Guard.AgainstNull(pipelineContext).Pipeline.State.Get<IProcessorThreadPool>("ProjectionProcessorThreadPool"));
+        Guard.AgainstNull(processorThreadPool);
 
         await _lock.WaitAsync(cancellationToken);
 
@@ -44,9 +44,9 @@ public class MemoryProjectionEventService(IOptions<RecallOptions> recallOptions,
         }
     }
 
-    public async Task<ProjectionEvent?> RetrieveAsync(IPipelineContext<RetrieveEvent> pipelineContext, CancellationToken cancellationToken = default)
+    public async Task<ProjectionEvent?> RetrieveAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default)
     {
-        var processorThreadManagedThreadId = Guard.AgainstNull(pipelineContext).Pipeline.State.GetProcessorThreadManagedThreadId();
+        var processorThreadManagedThreadId = Guard.AgainstNull(context).State.ProcessorThreadManagedThreadId;
 
         if (_projectionExecutionContexts.Count == 0)
         {
@@ -109,10 +109,10 @@ public class MemoryProjectionEventService(IOptions<RecallOptions> recallOptions,
         return null;
     }
 
-    public async Task DeferAsync(IPipelineContext<HandleEvent> pipelineContext, CancellationToken cancellationToken = default)
+    public async Task DeferAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default)
     {
-        var projectionEvent = Guard.AgainstNull(pipelineContext).Pipeline.State.GetProjectionEvent();
-        var deferredUntil = Guard.AgainstNull(pipelineContext).Pipeline.State.GetDeferredUntil();
+        var projectionEvent = Guard.AgainstNull(Guard.AgainstNull(context).State.ProjectionEvent);
+        var deferredUntil = context.State.DeferredUntil;
 
         if (!deferredUntil.HasValue)
         {
@@ -132,7 +132,7 @@ public class MemoryProjectionEventService(IOptions<RecallOptions> recallOptions,
 
     }
 
-    public Task PipelineFailedAsync(IPipelineContext<PipelineFailed> pipelineContext, CancellationToken cancellationToken = default)
+    public Task EventProcessingFailedAsync(IMiddlewareContext<EventProcessingState> context, Exception exception, CancellationToken cancellationToken = default)
     {
         return Task.CompletedTask;
     }
@@ -144,9 +144,9 @@ public class MemoryProjectionEventService(IOptions<RecallOptions> recallOptions,
         return Task.CompletedTask;
     }
 
-    public async Task AcknowledgeAsync(IPipelineContext<AcknowledgeEvent> pipelineContext, CancellationToken cancellationToken = default)
+    public async Task AcknowledgeAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default)
     {
-        var projectionEvent = Guard.AgainstNull(pipelineContext).Pipeline.State.GetProjectionEvent();
+        var projectionEvent = Guard.AgainstNull(Guard.AgainstNull(context).State.ProjectionEvent);
 
         await _lock.WaitAsync(cancellationToken);
 

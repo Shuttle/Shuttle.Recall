@@ -2,7 +2,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NUnit.Framework;
-using Shuttle.Pipelines;
+using Shuttle.Middleware;
 
 namespace Shuttle.Recall.Tests;
 
@@ -43,21 +43,21 @@ public class EventHandlerInvokerFixture
 
         var invoker = serviceProvider.GetRequiredService<IEventHandlerInvoker>();
 
-        var pipeline = Pipeline.Get(serviceProvider);
+        var state = new EventProcessingState(Environment.CurrentManagedThreadId);
 
-        pipeline.State.SetProjectionEvent(new(new("projection-1", 0), new PrimitiveEvent(Guid.NewGuid(), Guid.NewGuid(), 1, typeof(EventA).FullName!, Array.Empty<byte>(), DateTimeOffset.UtcNow, Guid.NewGuid()).WithSequenceNumber(1)));
+        state.ProjectionEvent = new(new("projection-1", 0), new PrimitiveEvent(Guid.NewGuid(), Guid.NewGuid(), 1, typeof(EventA).FullName!, Array.Empty<byte>(), DateTimeOffset.UtcNow, Guid.NewGuid()).WithSequenceNumber(1));
 
-        pipeline.State.SetDomainEvent(new(new EventA(), 1));
-        pipeline.State.SetEventEnvelope(new()
+        state.DomainEvent = new(new EventA(), 1);
+        state.EventEnvelope = new()
         {
             AssemblyQualifiedName = typeof(EventA).AssemblyQualifiedName!,
             EventType = typeof(EventA).FullName!
-        });
+        };
 
 
         Assert.That(handler.Invoked, Is.False);
 
-        var result = await invoker.InvokeAsync(new PipelineContext<HandleEvent>(pipeline));
+        var result = await invoker.InvokeAsync(TestMiddlewareContext.Create(state, serviceProvider));
 
         Assert.That(result, Is.True);
         Assert.That(handler.Invoked, Is.True);
@@ -69,16 +69,16 @@ public class EventHandlerInvokerFixture
         var configuration = new EventProcessorConfiguration();
         var invoker = new EventHandlerInvoker(Options.Create(new RecallOptions()), configuration, NullLogger<EventHandlerInvoker>.Instance);
 
-        var pipeline = Pipeline.Get();
+        var state = new EventProcessingState(Environment.CurrentManagedThreadId);
 
-        pipeline.State.SetProjectionEvent(new(new("projection-1", 0), new PrimitiveEvent(Guid.NewGuid(), Guid.NewGuid(), 1, typeof(EventA).FullName!, Array.Empty<byte>(), DateTimeOffset.UtcNow).WithSequenceNumber(1)));
+        state.ProjectionEvent = new(new("projection-1", 0), new PrimitiveEvent(Guid.NewGuid(), Guid.NewGuid(), 1, typeof(EventA).FullName!, Array.Empty<byte>(), DateTimeOffset.UtcNow).WithSequenceNumber(1));
 
-        pipeline.State.SetDomainEvent(new(new EventA(), 1));
-        pipeline.State.SetEventEnvelope(new()
+        state.DomainEvent = new(new EventA(), 1);
+        state.EventEnvelope = new()
         {
             AssemblyQualifiedName = typeof(EventA).AssemblyQualifiedName!,
             EventType = typeof(EventA).FullName!
-        });
+        };
 
         var invoked = false;
 
@@ -89,7 +89,7 @@ public class EventHandlerInvokerFixture
             return Task.FromResult(Task.CompletedTask);
         });
 
-        var result = await invoker.InvokeAsync(new PipelineContext<HandleEvent>(pipeline));
+        var result = await invoker.InvokeAsync(TestMiddlewareContext.Create(state));
 
         Assert.That(result, Is.True);
         Assert.That(invoked, Is.True);
@@ -144,22 +144,22 @@ public class EventHandlerInvokerFixture
         var configuration = new EventProcessorConfiguration();
         var invoker = new EventHandlerInvoker(Options.Create(new RecallOptions()), configuration, NullLogger<EventHandlerInvoker>.Instance);
 
-        var pipeline = Pipeline.Get(serviceProvider);
+        var state = new EventProcessingState(Environment.CurrentManagedThreadId);
 
-        pipeline.State.SetProjectionEvent(new(new("projection-1", 0), new PrimitiveEvent(Guid.NewGuid(), Guid.NewGuid(), 1, typeof(EventA).FullName!, Array.Empty<byte>(), DateTimeOffset.UtcNow).WithSequenceNumber(1)));
+        state.ProjectionEvent = new(new("projection-1", 0), new PrimitiveEvent(Guid.NewGuid(), Guid.NewGuid(), 1, typeof(EventA).FullName!, Array.Empty<byte>(), DateTimeOffset.UtcNow).WithSequenceNumber(1));
 
-        pipeline.State.SetDomainEvent(new(new EventA(), 1));
-        pipeline.State.SetEventEnvelope(new()
+        state.DomainEvent = new(new EventA(), 1);
+        state.EventEnvelope = new()
         {
             AssemblyQualifiedName = typeof(EventA).AssemblyQualifiedName!,
             EventType = typeof(EventA).FullName!
-        });
+        };
 
         Assert.That(handler.Invoked, Is.False);
 
         configuration.GetProjection("projection-1").AddHandlerEventType(typeof(EventA));
 
-        var result = await invoker.InvokeAsync(new PipelineContext<HandleEvent>(pipeline));
+        var result = await invoker.InvokeAsync(TestMiddlewareContext.Create(state, serviceProvider));
 
         Assert.That(result, Is.True);
         Assert.That(handler.Invoked, Is.True);

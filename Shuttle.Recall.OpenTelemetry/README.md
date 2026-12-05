@@ -2,22 +2,18 @@
 
 Adds OpenTelemetry-compatible metrics and distributed tracing to Shuttle.Recall by observing the events already exposed on `RecallOptions` — no changes are required to your event handlers or projections.
 
-This package is scoped to Recall-domain telemetry only (event envelopes, trace-context propagation, per-event spans). Pipeline-level instrumentation (execution duration, stage/event timing, failure counts) is already covered by [`Shuttle.Pipelines.OpenTelemetry`](https://github.com/shuttle/Shuttle.Pipelines.OpenTelemetry), which observes the generic events on `PipelineOptions` that every Recall pipeline raises — add it alongside this package rather than duplicating that here.
+This package is scoped to Recall-domain telemetry only (event envelopes, trace-context propagation, per-event spans). Every Recall operation runs as a `Shuttle.Middleware` composite middleware, so middleware-level instrumentation (invocation duration, failures) may be added by subscribing to the lifecycle events on `MiddlewareOptions` (`MiddlewareStarting`, `MiddlewareCompleted`, `MiddlewareAborted` and `MiddlewareFailed`).
 
 ## Installation
 
 ```bash
 dotnet add package Shuttle.Recall.OpenTelemetry
-dotnet add package Shuttle.Pipelines.OpenTelemetry
 ```
 
 ## Registration
 
 ```csharp
 services.AddRecall()
-    .AddOpenTelemetry();
-
-services.AddPipelines()
     .AddOpenTelemetry();
 ```
 
@@ -28,10 +24,8 @@ The instrumentation is built on `System.Diagnostics.ActivitySource` / `System.Di
 ```csharp
 services.AddOpenTelemetry()
     .WithTracing(builder => builder.AddSource("Shuttle.Recall"))
-    .WithMetrics(builder => builder.AddMeter("Shuttle.Recall").AddMeter("Shuttle.Pipelines"));
+    .WithMetrics(builder => builder.AddMeter("Shuttle.Recall"));
 ```
-
-(`Shuttle.Pipelines.OpenTelemetry` only publishes metrics — it has no `ActivitySource` of its own.)
 
 ## Metrics
 
@@ -43,13 +37,13 @@ services.AddOpenTelemetry()
 
 ## Tracing
 
-Tracing here is scoped to the event itself, not the pipelines that carry it — pair with `Shuttle.Pipelines.OpenTelemetry` if you also want pipeline-execution spans.
+Tracing here is scoped to the event itself, not the middleware that carries it.
 
 - **Process** – once a projection has finished handling an event, `EventEnvelope.Headers` are extracted (via `TraceContext.ExtractContext`/`ExtractBaggage`) and used as the parent for a new `Activity` named after the event type, covering the handling of that one event. It is tagged with `recall.id` (the aggregate id), `recall.event.id`, `recall.event.type`, `recall.event.version`, `recall.projection.name` and `recall.projection.sequence_number`.
 
 This span is deliberately opened and closed within the `EventHandled` handler rather than spanning from when the envelope was deserialized: deserialization also happens during plain aggregate replay (`EventStore.GetAsync`), which has no matching "handled" checkpoint to close a longer-lived span against.
 
-This package does not itself write trace context into `EventEnvelope.Headers` when an event is saved — there is currently no "Save"-side span or automatic context propagation. `TraceContext.Inject` is exposed as an extension point (see below) if you want to propagate context yourself, e.g. from a custom pipeline observer that runs on save.
+This package does not itself write trace context into `EventEnvelope.Headers` when an event is saved — there is currently no "Save"-side span or automatic context propagation. `TraceContext.Inject` is exposed as an extension point (see below) if you want to propagate context yourself, e.g. from a custom middleware inserted into the `SaveEventStreamMiddleware` (`services.ConfigureMiddleware<SaveEventStreamMiddleware>(definition => definition.InsertBefore<IAssembleEventEnvelopesMiddleware, ...>())`) that runs on save.
 
 ## Extension points
 

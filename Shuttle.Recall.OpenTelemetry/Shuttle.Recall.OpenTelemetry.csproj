@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <PackageReference Include="Shuttle.Recall" Version="23.1.0" />
+    <ProjectReference Include="..\Shuttle.Recall\Shuttle.Recall.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -5,7 +5,7 @@ using Shuttle.Contract;
 
 namespace Shuttle.Recall;
 
-public class EventStore(IGetEventStreamPipeline getEventStreamPipeline, IRemoveEventStreamPipeline removeEventStreamPipeline, ISaveEventStreamPipeline saveEventStreamPipeline, IEventMethodInvoker eventMethodInvoker, IOptions<RecallOptions> recallOptions, ILogger<EventStore>? logger = null)
+public class EventStore(IGetEventStreamMiddleware getEventStreamMiddleware, IRemoveEventStreamMiddleware removeEventStreamMiddleware, ISaveEventStreamMiddleware saveEventStreamMiddleware, IEventMethodInvoker eventMethodInvoker, IOptions<RecallOptions> recallOptions, ILogger<EventStore>? logger = null)
     : IEventStore
 {
     private readonly IEventMethodInvoker _eventMethodInvoker = Guard.AgainstNull(eventMethodInvoker);
@@ -27,7 +27,11 @@ public class EventStore(IGetEventStreamPipeline getEventStreamPipeline, IRemoveE
 
         await _recallOptions.Operation.InvokeAsync(new($"[GetAsync] : id = '{id}'"), cancellationToken);
 
-        return await Guard.AgainstNull(getEventStreamPipeline).ExecuteAsync(id, eventStreamBuilder).ConfigureAwait(false);
+        var state = new GetEventStreamState(id, eventStreamBuilder);
+
+        await Guard.AgainstNull(getEventStreamMiddleware).InvokeAsync(state, cancellationToken).ConfigureAwait(false);
+
+        return Guard.AgainstNull(state.EventStream);
     }
 
     public async Task RemoveAsync(Guid id, CancellationToken cancellationToken = default)
@@ -36,7 +40,7 @@ public class EventStore(IGetEventStreamPipeline getEventStreamPipeline, IRemoveE
 
         await _recallOptions.Operation.InvokeAsync(new($"[RemoveAsync] : id = '{id}'"), cancellationToken);
 
-        await Guard.AgainstNull(removeEventStreamPipeline).ExecuteAsync(id).ConfigureAwait(false);
+        await Guard.AgainstNull(removeEventStreamMiddleware).InvokeAsync(new(id), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<IEnumerable<EventEnvelope>> SaveAsync(EventStream eventStream, Action<EventStreamBuilder>? builder = null, CancellationToken cancellationToken = default)
@@ -61,8 +65,10 @@ public class EventStore(IGetEventStreamPipeline getEventStreamPipeline, IRemoveE
 
         builder?.Invoke(eventStreamBuilder);
 
-        await Guard.AgainstNull(saveEventStreamPipeline).ExecuteAsync(eventStream, eventStreamBuilder).ConfigureAwait(false);
+        var state = new SaveEventStreamState(eventStream, eventStreamBuilder);
 
-        return saveEventStreamPipeline.State.GetEventEnvelopes() ?? [];
+        await Guard.AgainstNull(saveEventStreamMiddleware).InvokeAsync(state, cancellationToken).ConfigureAwait(false);
+
+        return state.EventEnvelopes ?? [];
     }
 }

@@ -9,8 +9,8 @@ public static class RecallBuilderExtensions
     {
         /// <summary>
         ///     Adds Recall-specific metrics and tracing (event envelopes, trace-context propagation,
-        ///     per-event spans). For pipeline-level metrics (duration, stage/event timing, failure counts)
-        ///     add `Shuttle.Pipelines.OpenTelemetry`'s `PipelineBuilder.AddOpenTelemetry()` alongside this.
+        ///     per-event spans). Middleware-level instrumentation (invocation duration, failures) may be
+        ///     added by subscribing to the lifecycle events on `Shuttle.Middleware`'s `MiddlewareOptions`.
         /// </summary>
         public RecallBuilder AddOpenTelemetry()
         {

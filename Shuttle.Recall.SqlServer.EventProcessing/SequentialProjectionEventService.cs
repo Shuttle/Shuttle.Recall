@@ -2,7 +2,7 @@
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using Shuttle.Contract;
-using Shuttle.Pipelines;
+using Shuttle.Middleware;
 using Shuttle.Reflection;
 using Shuttle.Recall.SqlServer.Storage;
 
@@ -22,9 +22,9 @@ public class SequentialProjectionEventService(IOptions<RecallOptions> recallOpti
     private readonly ISequentialProjectionEventServiceContext _sequentialProjectionEventServiceContext = Guard.AgainstNull(sequentialProjectionEventServiceContext);
     private IDbContextTransaction? _transaction;
 
-    public async Task AcknowledgeAsync(IPipelineContext<AcknowledgeEvent> pipelineContext, CancellationToken cancellationToken = default)
+    public async Task AcknowledgeAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default)
     {
-        var projectionEvent = Guard.AgainstNull(pipelineContext).Pipeline.State.GetProjectionEvent();
+        var projectionEvent = Guard.AgainstNull(Guard.AgainstNull(context).State.ProjectionEvent);
 
         await _recallOptions.Operation.InvokeAsync(new($"[SequentialProjectionService.Acknowledge/Starting] : projection = '{projectionEvent.Projection.Name}' / sequence number = {projectionEvent.PrimitiveEvent.SequenceNumber}"), cancellationToken);
 
@@ -44,7 +44,7 @@ public class SequentialProjectionEventService(IOptions<RecallOptions> recallOpti
         await _recallOptions.Operation.InvokeAsync(new($"[SequentialProjectionService.Acknowledge/Completed] : projection = '{projectionEvent.Projection.Name}' / sequence number = {projectionEvent.PrimitiveEvent.SequenceNumber}"), cancellationToken);
     }
 
-    public async Task<ProjectionEvent?> RetrieveAsync(IPipelineContext<RetrieveEvent> pipelineContext, CancellationToken cancellationToken = default)
+    public async Task<ProjectionEvent?> RetrieveAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default)
     {
         await _recallOptions.Operation.InvokeAsync(new("[SequentialProjectionService.Retrieve/Starting]"), cancellationToken);
 
@@ -109,10 +109,10 @@ public class SequentialProjectionEventService(IOptions<RecallOptions> recallOpti
         await _immediateProjectionEventRepository.SaveAsync(projectionName, eventId, cancellationToken);
     }
 
-    public async Task DeferAsync(IPipelineContext<HandleEvent> pipelineContext, CancellationToken cancellationToken = default)
+    public async Task DeferAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default)
     {
-        var projectionEvent = Guard.AgainstNull(pipelineContext).Pipeline.State.GetProjectionEvent();
-        var deferredUntil = Guard.AgainstNull(pipelineContext).Pipeline.State.GetDeferredUntil();
+        var projectionEvent = Guard.AgainstNull(Guard.AgainstNull(context).State.ProjectionEvent);
+        var deferredUntil = context.State.DeferredUntil;
 
         if (!deferredUntil.HasValue)
         {
@@ -128,18 +128,18 @@ public class SequentialProjectionEventService(IOptions<RecallOptions> recallOpti
         }
     }
 
-    public async Task PipelineFailedAsync(IPipelineContext<PipelineFailed> pipelineContext, CancellationToken cancellationToken = default)
+    public async Task EventProcessingFailedAsync(IMiddlewareContext<EventProcessingState> context, Exception exception, CancellationToken cancellationToken = default)
     {
         await RollbackTransactionAsync(CancellationToken.None);
 
-        var projectionEvent = Guard.AgainstNull(pipelineContext).Pipeline.State.TryGetProjectionEvent();
+        var projectionEvent = Guard.AgainstNull(context).State.ProjectionEvent;
 
         if (projectionEvent == null)
         {
             return;
         }
 
-        projectionEvent.Projection.Failed(pipelineContext.Pipeline.Exception?.AllMessages());
+        projectionEvent.Projection.Failed(Guard.AgainstNull(exception).AllMessages());
 
         var delay = GetFailureDuration(_recallOptions.EventProcessing.ProjectionProcessorFailureDurations, projectionEvent.Projection.FailureCount);
 
