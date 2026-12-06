@@ -34,13 +34,12 @@ public class ImmediateConsistencyMiddlewareFixture
         return (eventStream, eventEnvelope, primitiveEvent);
     }
 
-    private static MiddlewareContext<SaveEventStreamState> CreateContext(EventStream eventStream, EventEnvelope eventEnvelope, PrimitiveEvent primitiveEvent, ServiceProvider serviceProvider)
+    private static MiddlewareContext<SaveEventStreamState> CreateContext(EventStream eventStream, EventEnvelope eventEnvelope, PrimitiveEvent primitiveEvent, ServiceProvider serviceProvider, bool immediateConsistency = false)
     {
-        var state = new SaveEventStreamState(eventStream, new())
-        {
-            EventEnvelopes = [eventEnvelope],
-            PrimitiveEvents = [primitiveEvent]
-        };
+        var state = new SaveEventStreamState(eventStream, immediateConsistency ? new EventStreamBuilder().WithImmediateConsistency() : new());
+
+        state.SetEventEnvelopes([eventEnvelope]);
+        state.SetPrimitiveEvents([primitiveEvent]);
 
         return TestMiddlewareContext.Create(state, serviceProvider);
     }
@@ -110,9 +109,7 @@ public class ImmediateConsistencyMiddlewareFixture
 
         var serviceProvider = services.BuildServiceProvider();
 
-        var context = CreateContext(eventStream, eventEnvelope, primitiveEvent, serviceProvider);
-
-        context.State.ImmediateConsistency = true;
+        var context = CreateContext(eventStream, eventEnvelope, primitiveEvent, serviceProvider, true);
 
         var eventProcessorConfiguration = new EventProcessorConfiguration();
 

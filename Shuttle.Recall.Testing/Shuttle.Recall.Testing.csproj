@@ -8,7 +8,7 @@
 
   <PropertyGroup>
     <Description>Contains base fixtures to verify Shuttle.Recall `IEventStore` and `IEventProcessor` implementations.</Description>
-    <Version>23.1.0</Version>
+    <Version>24.0.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

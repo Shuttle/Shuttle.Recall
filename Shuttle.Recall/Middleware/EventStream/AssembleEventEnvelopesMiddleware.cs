@@ -26,7 +26,7 @@ public class AssembleEventEnvelopesMiddleware(IAssembleEventEnvelopeMiddleware a
             eventEnvelopes.Add(Guard.AgainstNull(assembleEventEnvelopeState.EventEnvelope));
         }
 
-        state.EventEnvelopes = eventEnvelopes;
+        state.SetEventEnvelopes(eventEnvelopes);
 
         await Guard.AgainstNull(next)(cancellationToken).ConfigureAwait(false);
     }

@@ -13,8 +13,18 @@ public class SaveEventStreamState(EventStream eventStream, EventStreamBuilder ev
     /// <summary>
     ///     Whether immediate consistency has been requested for this save (see `EventStreamBuilder.WithImmediateConsistency()`).
     /// </summary>
-    public bool ImmediateConsistency { get; set; } = eventStreamBuilder.ImmediateConsistency;
+    public bool ImmediateConsistency => EventStreamBuilder.ImmediateConsistency;
 
-    public List<EventEnvelope>? EventEnvelopes { get; set; }
-    public List<PrimitiveEvent>? PrimitiveEvents { get; set; }
+    public IReadOnlyList<EventEnvelope>? EventEnvelopes { get; private set; }
+    public IReadOnlyList<PrimitiveEvent>? PrimitiveEvents { get; private set; }
+
+    public void SetEventEnvelopes(IEnumerable<EventEnvelope> eventEnvelopes)
+    {
+        EventEnvelopes = Guard.AgainstNull(eventEnvelopes).ToList().AsReadOnly();
+    }
+
+    public void SetPrimitiveEvents(IEnumerable<PrimitiveEvent> primitiveEvents)
+    {
+        PrimitiveEvents = Guard.AgainstNull(primitiveEvents).ToList().AsReadOnly();
+    }
 }

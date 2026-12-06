@@ -47,7 +47,7 @@ public class EventHandlerInvoker(IOptions<RecallOptions> recallOptions, IEventPr
 
         if (deferred)
         {
-            state.DeferredUntil = DateTimeOffset.UtcNow.Add(deferredFor ?? _recallOptions.EventProcessing.DefaultDeferredDuration);
+            state.Defer(DateTimeOffset.UtcNow.Add(deferredFor ?? _recallOptions.EventProcessing.DefaultDeferredDuration));
         }
         else
         {

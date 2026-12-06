@@ -47,12 +47,11 @@ public class EventHandlerInvokerFixture
 
         state.ProjectionEvent = new(new("projection-1", 0), new PrimitiveEvent(Guid.NewGuid(), Guid.NewGuid(), 1, typeof(EventA).FullName!, Array.Empty<byte>(), DateTimeOffset.UtcNow, Guid.NewGuid()).WithSequenceNumber(1));
 
-        state.DomainEvent = new(new EventA(), 1);
-        state.EventEnvelope = new()
+        state.SetEvent(new()
         {
             AssemblyQualifiedName = typeof(EventA).AssemblyQualifiedName!,
             EventType = typeof(EventA).FullName!
-        };
+        }, new(new EventA(), 1));
 
 
         Assert.That(handler.Invoked, Is.False);
@@ -73,12 +72,11 @@ public class EventHandlerInvokerFixture
 
         state.ProjectionEvent = new(new("projection-1", 0), new PrimitiveEvent(Guid.NewGuid(), Guid.NewGuid(), 1, typeof(EventA).FullName!, Array.Empty<byte>(), DateTimeOffset.UtcNow).WithSequenceNumber(1));
 
-        state.DomainEvent = new(new EventA(), 1);
-        state.EventEnvelope = new()
+        state.SetEvent(new()
         {
             AssemblyQualifiedName = typeof(EventA).AssemblyQualifiedName!,
             EventType = typeof(EventA).FullName!
-        };
+        }, new(new EventA(), 1));
 
         var invoked = false;
 
@@ -148,12 +146,11 @@ public class EventHandlerInvokerFixture
 
         state.ProjectionEvent = new(new("projection-1", 0), new PrimitiveEvent(Guid.NewGuid(), Guid.NewGuid(), 1, typeof(EventA).FullName!, Array.Empty<byte>(), DateTimeOffset.UtcNow).WithSequenceNumber(1));
 
-        state.DomainEvent = new(new EventA(), 1);
-        state.EventEnvelope = new()
+        state.SetEvent(new()
         {
             AssemblyQualifiedName = typeof(EventA).AssemblyQualifiedName!,
             EventType = typeof(EventA).FullName!
-        };
+        }, new(new EventA(), 1));
 
         Assert.That(handler.Invoked, Is.False);
 

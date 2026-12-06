@@ -34,8 +34,7 @@ public class RetrieveStreamEventsMiddleware(IGetEventEnvelopeMiddleware getEvent
             version = primitiveEvent.Version;
         }
 
-        state.Events = events;
-        state.Version = version;
+        state.SetEvents(events, version);
 
         await Guard.AgainstNull(next)(cancellationToken).ConfigureAwait(false);
     }

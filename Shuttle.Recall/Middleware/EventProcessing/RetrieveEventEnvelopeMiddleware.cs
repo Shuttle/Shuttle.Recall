@@ -18,8 +18,7 @@ public class RetrieveEventEnvelopeMiddleware(IGetEventEnvelopeMiddleware getEven
 
         await Guard.AgainstNull(getEventEnvelopeMiddleware).InvokeAsync(getEventEnvelopeState, cancellationToken).ConfigureAwait(false);
 
-        state.EventEnvelope = Guard.AgainstNull(getEventEnvelopeState.EventEnvelope);
-        state.DomainEvent = Guard.AgainstNull(getEventEnvelopeState.DomainEvent);
+        state.SetEvent(Guard.AgainstNull(getEventEnvelopeState.EventEnvelope), Guard.AgainstNull(getEventEnvelopeState.DomainEvent));
 
         await Guard.AgainstNull(next)(cancellationToken).ConfigureAwait(false);
     }

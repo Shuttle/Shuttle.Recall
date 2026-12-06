@@ -23,10 +23,11 @@ public class SavePrimitiveEventsMiddlewareFixture
             new Mock<ISerializer>().Object,
             specification.Object);
 
-        var context = TestMiddlewareContext.Create(new SaveEventStreamState(new(Guid.NewGuid(), new Mock<IEventMethodInvoker>().Object), new())
-        {
-            EventEnvelopes = [new()]
-        });
+        var state = new SaveEventStreamState(new(Guid.NewGuid(), new Mock<IEventMethodInvoker>().Object), new());
+
+        state.SetEventEnvelopes([new()]);
+
+        var context = TestMiddlewareContext.Create(state);
 
         specification.Setup(m => m.IsSatisfiedBy(It.IsAny<Exception>())).Returns(false);
 

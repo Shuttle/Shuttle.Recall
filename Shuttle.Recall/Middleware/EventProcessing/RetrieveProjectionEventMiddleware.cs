@@ -22,7 +22,6 @@ public class RetrieveProjectionEventMiddleware(IProjectionEventService projectio
             return;
         }
 
-        state.WorkPerformed = true;
         state.ProjectionEvent = projectionEvent;
 
         await Guard.AgainstNull(next)(cancellationToken).ConfigureAwait(false);

@@ -42,7 +42,7 @@ public class SavePrimitiveEventsMiddleware(IOptions<RecallOptions> recallOptions
 
             await recallOptions.Value.EventStore.PrimitiveEventsSaved.InvokeAsync(new(primitiveEvents, context), cancellationToken).ConfigureAwait(false);
 
-            state.PrimitiveEvents = primitiveEvents;
+            state.SetPrimitiveEvents(primitiveEvents);
         }
         catch (Exception ex)
         {
