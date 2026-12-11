@@ -8,9 +8,9 @@ public class EventStreamBuilder
 
     /// <summary>
     /// When set, requests that this save be processed using immediate consistency, regardless of
-    /// <see cref="ImmediateConsistencyOptions.Enabled"/>. Which projections actually handle the event immediately
-    /// is still governed by <see cref="ImmediateConsistencyOptions.IncludedProjections"/> /
-    /// <see cref="ImmediateConsistencyOptions.ExcludedProjections"/>.
+    /// <see cref="ImmediateConsistencyOptions.Enabled"/>. An explicit request applies to every registered projection:
+    /// <see cref="ImmediateConsistencyOptions.IncludedProjections"/> /
+    /// <see cref="ImmediateConsistencyOptions.ExcludedProjections"/> are not applied to it.
     /// </summary>
     public bool ImmediateConsistency { get; private set; }
 

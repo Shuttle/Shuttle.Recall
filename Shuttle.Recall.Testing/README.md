@@ -22,8 +22,7 @@ public class MyStorageFixture : RecallFixture
     {
         var services = new ServiceCollection()
             .AddSingleton<IPrimitiveEventRepository, MyPrimitiveEventRepository>()
-            .AddSingleton<IProjectionEventService, MyProjectionEventService>()
-            .AddSingleton<IHostedService, MyFixtureHostedService>();
+            .AddSingleton<IProjectionEventService, MyProjectionEventService>();
 
         await ExerciseEventProcessingAsync(new RecallFixtureOptions(services)
             .WithEventProcessingHandlerTimeout(TimeSpan.FromSeconds(5)));
@@ -32,6 +31,16 @@ public class MyStorageFixture : RecallFixture
 ```
 
 `RecallFixture` itself composes the real `IEventStore`/`IEventProcessor` (via `AddRecall()`) on top of the services you register — you never implement `IEventStore`/`IEventProcessor` directly, only the lower-level backend interfaces above.
+
+If your backend needs to take part in the Recall processing (for example, to be told about the projection processor threads once the event processor has started), insert a middleware into the relevant composite middleware rather than observing the processing from a hosted service. `Shuttle.Recall.Testing.Memory` registers its processor threads this way:
+
+```c#
+services
+    .AddSingleton<IRegisterProcessorThreadsMiddleware, RegisterProcessorThreadsMiddleware>()
+    .ConfigureMiddleware<EventProcessorStartupMiddleware>(definition => definition.InsertAfter<IStartThreadPoolsMiddleware, IRegisterProcessorThreadsMiddleware>());
+```
+
+`ExerciseEventProcessingWithFailureAsync` similarly inserts its own (internal) middleware after the `IHandleEventMiddleware` of the `EventProcessingMiddleware` to fail the handling of an event once, and the fixture tracks idle processor threads using the `MiddlewareOptions` events.
 
 ### Exercise methods
 
