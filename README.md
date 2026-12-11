@@ -2,6 +2,19 @@
 
 `Shuttle.Recall` is an event-sourcing mechanism for .NET that provides a flexible way to persist and retrieve event streams.
 
+Every event store operation and every projection event is processed by a composite middleware from [`Shuttle.Middleware`](https://github.com/Shuttle/Shuttle.Middleware), so functionality may be inserted before or after, may replace, or may remove any part of the processing without changing `Shuttle.Recall` itself — see [Middleware](#middleware).
+
+## Packages
+
+| Package | Description |
+|---------|-------------|
+| `Shuttle.Recall` | The core event-sourcing mechanism (`IEventStore`, `IEventProcessor`, projections). |
+| [`Shuttle.Recall.SqlServer.Storage`](Shuttle.Recall.SqlServer.Storage/README.md) | Sql Server event storage (`IPrimitiveEventRepository`, `IPrimitiveEventSequencer`, `IIdKeyRepository`). |
+| [`Shuttle.Recall.SqlServer.EventProcessing`](Shuttle.Recall.SqlServer.EventProcessing/README.md) | Sql Server projection processing (`IProjectionEventService`), including immediate consistency tracking. |
+| [`Shuttle.Recall.OpenTelemetry`](Shuttle.Recall.OpenTelemetry/README.md) | OpenTelemetry metrics and tracing for Recall-domain events. |
+| [`Shuttle.Recall.Testing`](Shuttle.Recall.Testing/README.md) | Base fixtures to verify custom storage/event-processing implementations. |
+| `Shuttle.Recall.WebApi.Contracts` | Contracts of the `Shuttle.Recall.WebApi`. |
+
 ## Installation
 
 ```bash
@@ -29,11 +42,29 @@ services
 The following types are registered:
 
 - `IEventStore` (Scoped): Used to retrieve and save event streams.
+- The Recall composite middleware and their middleware (Scoped) — see [Middleware](#middleware).
 - `IEventProcessor` (Singleton): Used to process projections.
 - `IEventMethodInvoker` (Singleton): Invokes event handling methods on aggregate roots.
 - `IEventHandlerInvoker` (Singleton): Invokes projection event handlers (types, instances, and delegates).
 - `ISerializer` (Singleton): Serializes and deserializes events.
 - `IConcurrencyExceptionSpecification` (Singleton): Determines whether an exception raised while saving should be treated as a concurrency conflict.
+
+`AddRecall` may be called more than once; the middleware definitions are only added once.
+
+`Shuttle.Recall` itself does not persist anything: a storage implementation (e.g. `Shuttle.Recall.SqlServer.Storage`) provides the `IPrimitiveEventRepository` (and `IPrimitiveEventSequencer`), and an event-processing implementation (e.g. `Shuttle.Recall.SqlServer.EventProcessing`) provides the `IProjectionEventService`.
+
+### Primitive Event Sequencing
+
+Saved primitive events are assigned a global `SequenceNumber` by an `IPrimitiveEventSequencer`, which projections use to process events in order. Call `RegisterPrimitiveEventSequencing()` to run the sequencer in the background (an `IHostedService`):
+
+```csharp
+services
+    .AddRecall()
+    .UseSqlServerEventStorage(options => { ... })
+    .RegisterPrimitiveEventSequencing();
+```
+
+An `IPrimitiveEventSequencer` implementation has to be registered before `RegisterPrimitiveEventSequencing()` is called; otherwise an `ApplicationException` is thrown.
 
 ## Configuration Options
 
@@ -56,15 +87,18 @@ services.AddRecall(options =>
 
 | Property | Default | Description |
 |----------|---------|-------------|
+| `AutoStart` | `true` | Whether the hosted service starts the `IEventProcessor` when the host starts — see [IEventProcessor Lifecycle](#ieventprocessor-lifecycle) |
 | `ProjectionThreadCount` | `5` | Number of threads for projection processing |
 | `IncludedProjections` | `[]` | List of projection names to include |
 | `ExcludedProjections` | `[]` | List of projection names to exclude |
 | `ProjectionProcessorIdleDurations` | `[]` | Idle durations for projection processor polling; if left empty, defaults to `[250,250,250,250,500,500,1000]` ms |
-| `ProjectionProcessorFailureDurations` | `[]` | Durations a projection is deferred for, indexed by its consecutive handler-failure count (clamped to the last entry); if left empty, defaults to `[1,5,15,30,60,120,300]` s |
+| `ProjectionProcessorFailureDurations` | `[]` | Durations a projection is deferred for when the processing of its event fails, indexed by its consecutive failure count (clamped to the last entry, and reset once the projection succeeds again); if left empty, defaults to `[1,5,15,30,60,120,300]` s |
 | `DefaultDeferredDuration` | `5s` | Duration used by `context.Defer()` when no explicit delay is given |
 | `EventHandled` | | `AsyncEvent<EventHandledEventArgs>` raised after a projection has handled an event |
 | `ImmediateConsistency` | see below | Options controlling immediate consistency processing |
 | `ImmediateConsistencyFailed` | | `AsyncEvent<ImmediateConsistencyFailedEventArgs>` raised when a projection handler throws while processing an event immediately |
+
+The event arguments that are raised within a middleware invocation (`EventHandledEventArgs`, `ImmediateConsistencyFailedEventArgs` and `PrimitiveEventsSavedEventArgs`) derive from `MiddlewareContextEventArgs`, which exposes the `IMiddlewareContext` of the invocation as `Context`.
 
 ### ImmediateConsistency Options
 
@@ -90,6 +124,8 @@ options.EventProcessing.ImmediateConsistencyFailed += (args, cancellationToken) 
 ```
 
 You can also request immediate consistency for a single `SaveAsync` call, regardless of whether `Enabled` is set — see [Saving with Immediate Consistency](#saving-with-immediate-consistency).
+
+Immediate consistency requires an `IProjectionEventService` to be registered (e.g. by `Shuttle.Recall.SqlServer.EventProcessing`), since it records each event that a projection has handled immediately so that the eventual `IEventProcessor` skips its handler for that event while still advancing the projection's checkpoint.
 
 ### EventStore Options
 
@@ -168,7 +204,7 @@ await eventStore.SaveAsync(stream, builder =>
 });
 ```
 
-This requests immediate consistency for this save only, even when `EventProcessing.ImmediateConsistency.Enabled` is `false`. Which projections actually run immediately is still governed by `EventProcessing.ImmediateConsistency.IncludedProjections`/`ExcludedProjections` — see [ImmediateConsistency Options](#immediateconsistency-options).
+This requests immediate consistency for this save only, even when `EventProcessing.ImmediateConsistency.Enabled` is `false`. An explicit request applies to **every** registered projection: `EventProcessing.ImmediateConsistency.IncludedProjections`/`ExcludedProjections` are not applied to it — see [ImmediateConsistency Options](#immediateconsistency-options).
 
 ### Retrieving an Event Stream
 
@@ -330,6 +366,52 @@ await processor.StopAsync();
 
 `IEventProcessor` also exposes a `Started` property, and implements `IDisposable`/`IAsyncDisposable`.
 
+Starting the processor invokes the `EventProcessorStartupMiddleware`, which creates and starts the projection processor thread pool (`ProjectionThreadCount` threads) when there are projections. Each processor thread repeatedly invokes the `EventProcessingMiddleware` to retrieve, handle and acknowledge the next projection event.
+
+If the processing of a projection event fails, the `IProjectionEventService` is notified (`EventProcessingFailedAsync`) and the projection is deferred according to `ProjectionProcessorFailureDurations`; the event is retried once the deferral has passed.
+
+## Middleware
+
+All processing in `Shuttle.Recall` is performed by composite middleware from [`Shuttle.Middleware`](https://github.com/Shuttle/Shuttle.Middleware). A composite middleware invokes an ordered chain of middleware: each middleware does its work, calls `next` to run the remainder of the chain, and can do more work once `next` returns. Each middleware type is a named anchor, so other middleware may be inserted before or after it, or may replace or remove it.
+
+| Composite middleware | State | Invoked by | Middleware (in order) |
+|----------------------|-------|------------|-----------------------|
+| `GetEventStreamMiddleware` | `GetEventStreamState` | `IEventStore.GetAsync` | `IRetrieveStreamEventsMiddleware`, `IAssembleEventStreamMiddleware` |
+| `SaveEventStreamMiddleware` | `SaveEventStreamState` | `IEventStore.SaveAsync` | `IAssembleEventEnvelopesMiddleware`, `ISavePrimitiveEventsMiddleware`, `ICommitEventStreamMiddleware`, `IImmediateConsistencyMiddleware` |
+| `RemoveEventStreamMiddleware` | `RemoveEventStreamState` | `IEventStore.RemoveAsync` | `IRemovePrimitiveEventsMiddleware` |
+| `AssembleEventEnvelopeMiddleware` | `AssembleEventEnvelopeState` | `IAssembleEventEnvelopesMiddleware`, for each appended event | `ISerializeEventMiddleware`, `ICreateEventEnvelopeMiddleware` |
+| `GetEventEnvelopeMiddleware` | `GetEventEnvelopeState` | `IRetrieveStreamEventsMiddleware` and `IRetrieveEventEnvelopeMiddleware`, for each primitive event | `IDeserializeEventEnvelopeMiddleware`, `IDeserializeEventMiddleware` |
+| `EventProcessorStartupMiddleware` | `EventProcessorStartupState` | `IEventProcessor.StartAsync` | `IConfigureThreadPoolsMiddleware`, `IStartThreadPoolsMiddleware` |
+| `EventProcessingMiddleware` | `EventProcessingState` | Each projection processor thread | `IEventProcessingFailureMiddleware`, `IRetrieveProjectionEventMiddleware`, `IRetrieveEventEnvelopeMiddleware`, `IHandleEventMiddleware`, `IAcknowledgeEventMiddleware` |
+
+Every invocation receives a new state instance. The `EventProcessingMiddleware` is aborted when there is no projection event to process, when the handler deferred the event, or when the processing failed.
+
+To add functionality, implement a middleware against the relevant state, register it, and insert it relative to an existing middleware:
+
+```csharp
+public interface IAuditEventMiddleware : IMiddleware<EventProcessingState>;
+
+public class AuditEventMiddleware(ILogger<AuditEventMiddleware> logger) : IAuditEventMiddleware
+{
+    public async Task InvokeAsync(IMiddlewareContext<EventProcessingState> context, MiddlewareDelegate next, CancellationToken cancellationToken = default)
+    {
+        await next(cancellationToken);
+
+        logger.LogInformation("Projection '{Projection}' handled event '{EventId}'.", context.State.ProjectionEvent?.Projection.Name, context.State.EventEnvelope?.EventId);
+    }
+}
+```
+
+```csharp
+services.AddRecall();
+
+services.AddMiddleware()
+    .AddMiddleware<IAuditEventMiddleware, AuditEventMiddleware>()
+    .ConfigureMiddleware<EventProcessingMiddleware>(definition => definition.InsertAfter<IHandleEventMiddleware, IAuditEventMiddleware>());
+```
+
+A middleware either calls `next` or calls `context.Abort()`. `ConfigureMiddleware` modifications are always applied after the base definition, so they may be registered before or after `AddRecall`. Lifecycle events for every middleware invocation (`MiddlewareStarting`, `MiddlewareCompleted`, `MiddlewareAborted` and `MiddlewareFailed`) are available on `MiddlewareOptions`. See [`Shuttle.Middleware`](https://github.com/Shuttle/Shuttle.Middleware) for delegate middleware, `Replace`, `Remove` and validation.
+
 ## EventEnvelope Properties
 
 The `EventEnvelope` class contains metadata about each event as it is persisted:
@@ -366,12 +448,8 @@ The `EventEnvelope` class contains metadata about each event as it is persisted:
 
 ## Related Projects
 
-- **`Shuttle.Recall.WebApi`** and **`Shuttle.Recall.Vue`** (in this repository): an authenticated, permissioned REST API (built on `Shuttle.Access`) and matching Vue 3/Vuetify admin UI for searching and pruning a SQL Server-backed event store — a reference example of an end-to-end deployment.
-- **`Shuttle.Recall.SqlServer.Storage`**: SQL Server implementation of `IEventStore`.
-- **`Shuttle.Recall.SqlServer.EventProcessing`**: SQL Server implementation of projection/event processing, including immediate consistency tracking.
-- **`Shuttle.Recall.Testing`**: base fixtures for verifying `IEventStore`/`IEventProcessor` implementations.
-- **`Shuttle.Recall.OpenTelemetry`**: OpenTelemetry metrics and tracing for Recall-domain events.
-- **`Shuttle.Recall.Samples`**: sample applications demonstrating event sourcing and projections.
+- **`Shuttle.Recall.WebApi`** (in this repository) and **`Shuttle.Recall.Vue`** (a separate repository): an authenticated, permissioned REST API (built on `Shuttle.Access`) and matching Vue 3/Vuetify admin UI for searching and pruning a SQL Server-backed event store — a reference example of an end-to-end deployment.
+- **`Shuttle.Recall.Samples`** (a separate repository): sample applications demonstrating event sourcing and projections.
 
 # Documentation
 

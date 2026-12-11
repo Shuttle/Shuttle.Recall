@@ -1,6 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using NUnit.Framework;
+using Shuttle.Middleware;
 using Shuttle.Recall.Testing.Memory.Fakes;
 
 namespace Shuttle.Recall.Testing.Memory;
@@ -13,7 +13,8 @@ public class MemoryFixture : RecallFixture
         var services = new ServiceCollection()
             .AddSingleton<IPrimitiveEventStore>(new PrimitiveEventStore())
             .AddSingleton<IPrimitiveEventRepository, MemoryPrimitiveEventRepository>()
-            .AddSingleton<IHostedService, MemoryFixtureHostedService>()
+            .AddSingleton<IRegisterProcessorThreadsMiddleware, RegisterProcessorThreadsMiddleware>()
+            .ConfigureMiddleware<EventProcessorStartupMiddleware>(definition => definition.InsertAfter<IStartThreadPoolsMiddleware, IRegisterProcessorThreadsMiddleware>())
             .AddSingleton<MemoryProjectionEventService>()
             .AddSingleton<IProjectionEventService>(sp => sp.GetRequiredService<MemoryProjectionEventService>());
 
@@ -27,7 +28,8 @@ public class MemoryFixture : RecallFixture
         var services = new ServiceCollection()
             .AddSingleton<IPrimitiveEventStore>(new PrimitiveEventStore())
             .AddSingleton<IPrimitiveEventRepository, MemoryPrimitiveEventRepository>()
-            .AddSingleton<IHostedService, MemoryFixtureHostedService>()
+            .AddSingleton<IRegisterProcessorThreadsMiddleware, RegisterProcessorThreadsMiddleware>()
+            .ConfigureMiddleware<EventProcessorStartupMiddleware>(definition => definition.InsertAfter<IStartThreadPoolsMiddleware, IRegisterProcessorThreadsMiddleware>())
             .AddSingleton<MemoryProjectionEventService>()
             .AddSingleton<IProjectionEventService>(sp => sp.GetRequiredService<MemoryProjectionEventService>());
 
@@ -41,7 +43,8 @@ public class MemoryFixture : RecallFixture
         var services = new ServiceCollection()
             .AddSingleton<IPrimitiveEventStore>(new PrimitiveEventStore())
             .AddSingleton<IPrimitiveEventRepository, MemoryPrimitiveEventRepository>()
-            .AddSingleton<IHostedService, MemoryFixtureHostedService>()
+            .AddSingleton<IRegisterProcessorThreadsMiddleware, RegisterProcessorThreadsMiddleware>()
+            .ConfigureMiddleware<EventProcessorStartupMiddleware>(definition => definition.InsertAfter<IStartThreadPoolsMiddleware, IRegisterProcessorThreadsMiddleware>())
             .AddSingleton<MemoryProjectionEventService>()
             .AddSingleton<IProjectionEventService>(sp => sp.GetRequiredService<MemoryProjectionEventService>());
 
@@ -55,7 +58,8 @@ public class MemoryFixture : RecallFixture
         var services = new ServiceCollection()
             .AddSingleton<IPrimitiveEventStore>(new PrimitiveEventStore())
             .AddSingleton<IPrimitiveEventRepository, MemoryPrimitiveEventRepository>()
-            .AddSingleton<IHostedService, MemoryFixtureHostedService>()
+            .AddSingleton<IRegisterProcessorThreadsMiddleware, RegisterProcessorThreadsMiddleware>()
+            .ConfigureMiddleware<EventProcessorStartupMiddleware>(definition => definition.InsertAfter<IStartThreadPoolsMiddleware, IRegisterProcessorThreadsMiddleware>())
             .AddSingleton<MemoryProjectionEventService>()
             .AddSingleton<IProjectionEventService>(sp => sp.GetRequiredService<MemoryProjectionEventService>());
 
@@ -68,7 +72,8 @@ public class MemoryFixture : RecallFixture
         var services = new ServiceCollection()
             .AddSingleton<IPrimitiveEventStore>(new PrimitiveEventStore())
             .AddSingleton<IPrimitiveEventRepository, MemoryPrimitiveEventRepository>()
-            .AddSingleton<IHostedService, MemoryFixtureHostedService>()
+            .AddSingleton<IRegisterProcessorThreadsMiddleware, RegisterProcessorThreadsMiddleware>()
+            .ConfigureMiddleware<EventProcessorStartupMiddleware>(definition => definition.InsertAfter<IStartThreadPoolsMiddleware, IRegisterProcessorThreadsMiddleware>())
             .AddSingleton<MemoryProjectionEventService>()
             .AddSingleton<IProjectionEventService>(sp => sp.GetRequiredService<MemoryProjectionEventService>());
 
@@ -81,7 +86,8 @@ public class MemoryFixture : RecallFixture
         var services = new ServiceCollection()
             .AddSingleton<IPrimitiveEventStore>(new PrimitiveEventStore())
             .AddSingleton<IPrimitiveEventRepository, MemoryPrimitiveEventRepository>()
-            .AddSingleton<IHostedService, MemoryFixtureHostedService>()
+            .AddSingleton<IRegisterProcessorThreadsMiddleware, RegisterProcessorThreadsMiddleware>()
+            .ConfigureMiddleware<EventProcessorStartupMiddleware>(definition => definition.InsertAfter<IStartThreadPoolsMiddleware, IRegisterProcessorThreadsMiddleware>())
             .AddSingleton<MemoryProjectionEventService>()
             .AddSingleton<IProjectionEventService>(sp => sp.GetRequiredService<MemoryProjectionEventService>());
 

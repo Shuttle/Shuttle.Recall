@@ -1,9 +1,9 @@
 using Shuttle.Contract;
-using Shuttle.Pipelines;
+using Shuttle.Middleware;
 
 namespace Shuttle.Recall;
 
-public class EventHandledEventArgs(ProjectionEvent projectionEvent, EventEnvelope eventEnvelope, IPipeline pipeline) : PipelineEventArgs(pipeline)
+public class EventHandledEventArgs(ProjectionEvent projectionEvent, EventEnvelope eventEnvelope, IMiddlewareContext context) : MiddlewareContextEventArgs(context)
 {
     public EventEnvelope EventEnvelope { get; } = Guard.AgainstNull(eventEnvelope);
     public ProjectionEvent ProjectionEvent { get; } = Guard.AgainstNull(projectionEvent);

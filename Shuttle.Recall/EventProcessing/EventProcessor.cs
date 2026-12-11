@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Shuttle.Contract;
-using Shuttle.Pipelines;
 using Shuttle.Threading;
 
 namespace Shuttle.Recall;
@@ -63,11 +62,11 @@ public class EventProcessor(IServiceScopeFactory serviceScopeFactory, IOptions<R
         _serviceScope = Guard.AgainstNull(serviceScopeFactory).CreateScope();
         _cancellationTokenSource = new();
 
-        var startupPipeline = _serviceScope.ServiceProvider.GetRequiredService<IEventProcessorStartupPipeline>();
+        var state = new EventProcessorStartupState();
 
-        await startupPipeline.ExecuteAsync(_cancellationTokenSource.Token).ConfigureAwait(false);
+        await _serviceScope.ServiceProvider.GetRequiredService<IEventProcessorStartupMiddleware>().InvokeAsync(state, _cancellationTokenSource.Token).ConfigureAwait(false);
 
-        _projectionProcessorThreadPool = startupPipeline.State.Get<IProcessorThreadPool>("ProjectionProcessorThreadPool");
+        _projectionProcessorThreadPool = state.ProjectionProcessorThreadPool;
 
         Started = true;
 

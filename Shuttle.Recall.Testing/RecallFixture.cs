@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NUnit.Framework;
 using Shuttle.Contract;
-using Shuttle.Pipelines;
+using Shuttle.Middleware;
 using Shuttle.Recall.Testing.Order;
 using Shuttle.Recall.Testing.OrderProcess;
 
@@ -15,7 +15,7 @@ public class RecallFixture
     public static readonly Guid OrderAId = new("047FF6FB-FB57-4F63-8795-99F252EDA62F");
     public static readonly Guid OrderBId = new("4587FA22-641B-4E79-A110-4350D237E7E2");
     public static readonly Guid OrderProcessId = new("74937207-F430-4746-9F31-4E76EF2FA7E6");
-    private readonly Type _eventProcessingPipeline = typeof(EventProcessingPipeline);
+    private readonly Type _eventProcessingMiddlewareType = typeof(EventProcessingMiddleware);
 
     protected IEnumerable<Guid> KnownAggregateIds = [OrderAId, OrderBId, OrderProcessId];
 
@@ -178,56 +178,45 @@ public class RecallFixture
 
         await (recallFixtureOptions.StartingAsync?.Invoke(serviceProvider) ?? Task.CompletedTask);
 
-        var pipelineOptions = serviceProvider.GetRequiredService<IOptions<PipelineOptions>>().Value;
+        var middlewareOptions = serviceProvider.GetRequiredService<IOptions<MiddlewareOptions>>().Value;
 
         var idleProcessorThreads = new Dictionary<int, bool>();
 
-        pipelineOptions.PipelineStarting += (eventArgs, _) =>
+        async Task SetProcessorThreadIdleAsync(IMiddlewareContext context, bool idle, CancellationToken cancellationToken)
         {
-            var pipelineType = eventArgs.Pipeline.GetType();
+            var processorThreadManagedThreadId = ((EventProcessingState)context.State).ProcessorThreadManagedThreadId;
 
-            if (pipelineType == _eventProcessingPipeline)
+            await semaphore.WaitAsync(cancellationToken);
+
+            try
             {
-                eventArgs.Pipeline.AddObserver(async (IPipelineContext<AbortPipeline> pipelineContext, CancellationToken cancellationToken) =>
+                if (!idleProcessorThreads.TryAdd(processorThreadManagedThreadId, idle))
                 {
-                    var processorThreadManagedThreadId = pipelineContext.Pipeline.State.GetProcessorThreadManagedThreadId();
-
-                    await semaphore.WaitAsync(cancellationToken);
-
-                    try
-                    {
-                        if (!idleProcessorThreads.TryAdd(processorThreadManagedThreadId, true))
-                        {
-                            idleProcessorThreads[processorThreadManagedThreadId] = true;
-                        }
-                    }
-                    finally
-                    {
-                        semaphore.Release();
-                    }
-                });
-
-                eventArgs.Pipeline.AddObserver(async (IPipelineContext<EventRetrieved> pipelineContext, CancellationToken cancellationToken) =>
-                {
-                    var processorThreadManagedThreadId = pipelineContext.Pipeline.State.GetProcessorThreadManagedThreadId();
-
-                    await semaphore.WaitAsync(cancellationToken);
-
-                    try
-                    {
-                        if (!idleProcessorThreads.TryAdd(processorThreadManagedThreadId, false))
-                        {
-                            idleProcessorThreads[processorThreadManagedThreadId] = false;
-                        }
-                    }
-                    finally
-                    {
-                        semaphore.Release();
-                    }
-                });
+                    idleProcessorThreads[processorThreadManagedThreadId] = idle;
+                }
             }
+            finally
+            {
+                semaphore.Release();
+            }
+        }
 
-            return Task.CompletedTask;
+        // The event processing is aborted when there is no projection event to process (or the processing failed).
+        middlewareOptions.MiddlewareAborted += async (eventArgs, cancellationToken) =>
+        {
+            if (eventArgs.MiddlewareType == _eventProcessingMiddlewareType)
+            {
+                await SetProcessorThreadIdleAsync(eventArgs.Context, true, cancellationToken);
+            }
+        };
+
+        // The 'IRetrieveEventEnvelopeMiddleware' only starts once a projection event has been retrieved.
+        middlewareOptions.MiddlewareStarting += async (eventArgs, cancellationToken) =>
+        {
+            if (eventArgs.Context.MiddlewareType == _eventProcessingMiddlewareType && eventArgs.MiddlewareType == typeof(IRetrieveEventEnvelopeMiddleware))
+            {
+                await SetProcessorThreadIdleAsync(eventArgs.Context, false, cancellationToken);
+            }
         };
 
         await serviceProvider.StartHostedServicesAsync().ConfigureAwait(false);
@@ -585,7 +574,8 @@ public class RecallFixture
                 builder.AddEventHandler(handler);
             })
             .Services
-            .AddSingleton<IHostedService, FailureFixtureHostedService>()
+            .AddSingleton<IFailureFixtureMiddleware, FailureFixtureMiddleware>()
+            .ConfigureMiddleware<EventProcessingMiddleware>(definition => definition.InsertAfter<IHandleEventMiddleware, IFailureFixtureMiddleware>())
             .BuildServiceProvider();
 
         await (recallFixtureOptions.StartingAsync?.Invoke(serviceProvider) ?? Task.CompletedTask);

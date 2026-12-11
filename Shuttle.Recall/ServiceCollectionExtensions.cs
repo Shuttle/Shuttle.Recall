@@ -2,7 +2,7 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
-using Shuttle.Pipelines;
+using Shuttle.Middleware;
 using Shuttle.Serialization;
 using Shuttle.Threading;
 
@@ -55,25 +55,14 @@ public static class ServiceCollectionExtensions
             services.TryAddSingleton<IConcurrencyExceptionSpecification, DefaultConcurrencyExceptionSpecification>();
             services.TryAddSingleton<IEventHandlerInvoker, EventHandlerInvoker>();
 
-            services.AddPipelines();
+            var middlewareBuilder = services.AddMiddleware()
+                .AddMiddlewareFrom(typeof(EventStore).Assembly);
 
-            services.TryAddScoped<IAssembleEventEnvelopePipeline, AssembleEventEnvelopePipeline>();
-            services.TryAddScoped<IGetEventEnvelopePipeline, GetEventEnvelopePipeline>();
-            services.TryAddScoped<IGetEventStreamPipeline, GetEventStreamPipeline>();
-            services.TryAddScoped<IRemoveEventStreamPipeline, RemoveEventStreamPipeline>();
-            services.TryAddScoped<ISaveEventStreamPipeline, SaveEventStreamPipeline>();
-            services.TryAddScoped<IImmediateConsistencyObserver, ImmediateConsistencyObserver>();
-
-            services.TryAddScoped<IAssembleEventEnvelopeObserver, AssembleEventEnvelopeObserver>();
-            services.TryAddScoped<IAssembleEventEnvelopesObserver, AssembleEventEnvelopesObserver>();
-            services.TryAddScoped<IAssembleEventStreamObserver, AssembleEventStreamObserver>();
-            services.TryAddScoped<IEventStreamObserver, EventStreamObserver>();
-            services.TryAddScoped<IRemoveEventStreamObserver, RemoveEventStreamObserver>();
-            services.TryAddScoped<IRetrieveStreamEventsObserver, RetrieveStreamEventsObserver>();
-            services.TryAddScoped<ISavePrimitiveEventsObserver, SavePrimitiveEventsObserver>();
-            services.TryAddScoped<IDeserializeEventEnvelopeObserver, DeserializeEventEnvelopeObserver>();
-            services.TryAddScoped<IDeserializeEventObserver, DeserializeEventObserver>();
-            services.TryAddScoped<ISerializeEventObserver, SerializeEventObserver>();
+            // `AddRecall` may be called more than once, whereas middleware definitions are cumulative.
+            if (services.All(item => item.ServiceType != typeof(EventProcessingMiddleware)))
+            {
+                AddMiddlewareDefinitions(middlewareBuilder);
+            }
 
             services
                 .AddThreading()
@@ -107,5 +96,35 @@ public static class ServiceCollectionExtensions
 
             return builder;
         }
+    }
+
+    private static void AddMiddlewareDefinitions(MiddlewareBuilder middlewareBuilder)
+    {
+        middlewareBuilder
+            .AddMiddleware<AssembleEventEnvelopeMiddleware>(definition => definition
+                .Add<ISerializeEventMiddleware>()
+                .Add<ICreateEventEnvelopeMiddleware>())
+            .AddMiddleware<GetEventEnvelopeMiddleware>(definition => definition
+                .Add<IDeserializeEventEnvelopeMiddleware>()
+                .Add<IDeserializeEventMiddleware>())
+            .AddMiddleware<GetEventStreamMiddleware>(definition => definition
+                .Add<IRetrieveStreamEventsMiddleware>()
+                .Add<IAssembleEventStreamMiddleware>())
+            .AddMiddleware<RemoveEventStreamMiddleware>(definition => definition
+                .Add<IRemovePrimitiveEventsMiddleware>())
+            .AddMiddleware<SaveEventStreamMiddleware>(definition => definition
+                .Add<IAssembleEventEnvelopesMiddleware>()
+                .Add<ISavePrimitiveEventsMiddleware>()
+                .Add<ICommitEventStreamMiddleware>()
+                .Add<IImmediateConsistencyMiddleware>())
+            .AddMiddleware<EventProcessorStartupMiddleware>(definition => definition
+                .Add<IConfigureThreadPoolsMiddleware>()
+                .Add<IStartThreadPoolsMiddleware>())
+            .AddMiddleware<EventProcessingMiddleware>(definition => definition
+                .Add<IEventProcessingFailureMiddleware>()
+                .Add<IRetrieveProjectionEventMiddleware>()
+                .Add<IRetrieveEventEnvelopeMiddleware>()
+                .Add<IHandleEventMiddleware>()
+                .Add<IAcknowledgeEventMiddleware>());
     }
 }

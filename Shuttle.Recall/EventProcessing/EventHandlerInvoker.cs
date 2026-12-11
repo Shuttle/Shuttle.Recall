@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Shuttle.Contract;
-using Shuttle.Pipelines;
+using Shuttle.Middleware;
 
 namespace Shuttle.Recall;
 
@@ -18,18 +18,18 @@ public class EventHandlerInvoker(IOptions<RecallOptions> recallOptions, IEventPr
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly Dictionary<Type, ProcessEventMethodInvoker> _processEventMethodInvokers = new();
 
-    public async ValueTask<bool> InvokeAsync(IPipelineContext<HandleEvent> pipelineContext, CancellationToken cancellationToken = default)
+    public async ValueTask<bool> InvokeAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default)
     {
         // We cannot ensure that the projection sequence number is going to be less than the primitive event sequence number.
         // Implementations may process correlated events in parallel and the sequence number is not guaranteed to be in order.
         // It would be up to the implementation to ensure that the sequence number is correct and processing is idempotent.
 
-        var state = Guard.AgainstNull(pipelineContext).Pipeline.State;
-        var projectionEvent = Guard.AgainstNull(state.GetProjectionEvent());
+        var state = Guard.AgainstNull(context).State;
+        var projectionEvent = Guard.AgainstNull(state.ProjectionEvent);
         var primitiveEvent = Guard.AgainstNull(projectionEvent.PrimitiveEvent);
-        var eventEnvelope = Guard.AgainstNull(state.GetEventEnvelope());
-        var domainEvent = Guard.AgainstNull(state.GetDomainEvent().Event);
-        var serviceProvider = pipelineContext.Pipeline.ServiceProvider;
+        var eventEnvelope = Guard.AgainstNull(state.EventEnvelope);
+        var domainEvent = Guard.AgainstNull(Guard.AgainstNull(state.DomainEvent).Event);
+        var serviceProvider = context.ServiceProvider;
 
         if (!primitiveEvent.SequenceNumber.HasValue)
         {
@@ -47,7 +47,7 @@ public class EventHandlerInvoker(IOptions<RecallOptions> recallOptions, IEventPr
 
         if (deferred)
         {
-            state.SetDeferredUntil(DateTimeOffset.UtcNow.Add(deferredFor ?? _recallOptions.EventProcessing.DefaultDeferredDuration));
+            state.Defer(DateTimeOffset.UtcNow.Add(deferredFor ?? _recallOptions.EventProcessing.DefaultDeferredDuration));
         }
         else
         {
