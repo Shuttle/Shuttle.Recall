@@ -1,5 +1,6 @@
 using System.Reflection.Emit;
 using Shuttle.Contract;
+using Shuttle.Middleware;
 
 namespace Shuttle.Recall;
 
@@ -12,10 +13,11 @@ public class HandlerContextConstructorInvoker
     {
         var dynamicMethod = new DynamicMethod(string.Empty, typeof(object),
         [
+            typeof(IMiddlewareContext),
             typeof(Projection),
-                typeof(EventEnvelope),
-                typeof(object),
-                typeof(PrimitiveEvent)
+            typeof(EventEnvelope),
+            typeof(object),
+            typeof(PrimitiveEvent)
         ], HandlerContextType.Module);
 
         var il = dynamicMethod.GetILGenerator();
@@ -24,9 +26,11 @@ public class HandlerContextConstructorInvoker
         il.Emit(OpCodes.Ldarg_1);
         il.Emit(OpCodes.Ldarg_2);
         il.Emit(OpCodes.Ldarg_3);
+        il.Emit(OpCodes.Ldarg_S, (byte)4);
 
         var contextType = HandlerContextType.MakeGenericType(eventType);
         var constructorInfo = contextType.GetConstructor([
+            typeof(IMiddlewareContext),
             typeof(Projection),
             typeof(EventEnvelope),
             eventType,
@@ -39,10 +43,10 @@ public class HandlerContextConstructorInvoker
         _constructorInvoker = (ConstructorInvokeHandler)dynamicMethod.CreateDelegate(typeof(ConstructorInvokeHandler));
     }
 
-    public object CreateHandlerContext(Projection projection, EventEnvelope eventEnvelope, object @event, PrimitiveEvent primitiveEvent)
+    public object CreateHandlerContext(IMiddlewareContext middlewareContext, Projection projection, EventEnvelope eventEnvelope, object @event, PrimitiveEvent primitiveEvent)
     {
-        return _constructorInvoker(projection, eventEnvelope, @event, primitiveEvent);
+        return _constructorInvoker(middlewareContext, projection, eventEnvelope, @event, primitiveEvent);
     }
 
-    private delegate object ConstructorInvokeHandler(Projection projection, EventEnvelope eventEnvelope, object message, PrimitiveEvent primitiveEvent);
+    private delegate object ConstructorInvokeHandler(IMiddlewareContext middlewareContext, Projection projection, EventEnvelope eventEnvelope, object message, PrimitiveEvent primitiveEvent);
 }

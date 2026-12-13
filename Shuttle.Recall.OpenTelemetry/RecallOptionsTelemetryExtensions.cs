@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Shuttle.Contract;
 
 namespace Shuttle.Recall.OpenTelemetry;
@@ -53,45 +52,6 @@ public static class RecallOptionsTelemetryExtensions
             recallOptions.Operation += (eventArgs, _) =>
             {
                 operations.Add(1, new KeyValuePair<string, object?>("recall.operation", OperationTag(eventArgs.Operation)));
-
-                return Task.CompletedTask;
-            };
-        }
-
-        /// <summary>
-        ///     Subscribes to `EventHandled` on `RecallOptions` to record a per-event span for each event
-        ///     a projection handles. Call once per `RecallOptions` instance (see
-        ///     `RecallBuilder.AddOpenTelemetry()`).
-        /// </summary>
-        public void AddOpenTelemetryTracing()
-        {
-            Guard.AgainstNull(recallOptions);
-
-            // Processing side: the event has just been handled by a projection. The span is opened
-            // and closed here, rather than spanning from when the envelope was deserialized, because
-            // deserialization also happens for plain aggregate replay (EventStore.GetAsync), which has
-            // no matching "handled" checkpoint to close a longer-lived span against.
-            recallOptions.EventProcessing.EventHandled += (eventArgs, _) =>
-            {
-                var eventEnvelope = eventArgs.EventEnvelope;
-                var projectionEvent = eventArgs.ProjectionEvent;
-                var parentContext = TraceContext.ExtractContext(eventEnvelope.Headers);
-
-                using var activity = RecallTelemetry.ActivitySource.StartActivity(eventEnvelope.EventType, ActivityKind.Consumer, parentContext);
-
-                if (activity == null)
-                {
-                    return Task.CompletedTask;
-                }
-
-                TraceContext.ExtractBaggage(eventEnvelope.Headers, activity);
-
-                activity.SetTag("recall.id", projectionEvent.PrimitiveEvent.Id.ToString());
-                activity.SetTag("recall.event.id", eventEnvelope.EventId.ToString());
-                activity.SetTag("recall.event.type", eventEnvelope.EventType);
-                activity.SetTag("recall.event.version", eventEnvelope.Version);
-                activity.SetTag("recall.projection.name", projectionEvent.Projection.Name);
-                activity.SetTag("recall.projection.sequence_number", projectionEvent.Projection.SequenceNumber);
 
                 return Task.CompletedTask;
             };

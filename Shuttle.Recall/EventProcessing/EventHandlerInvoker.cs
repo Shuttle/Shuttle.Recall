@@ -29,7 +29,6 @@ public class EventHandlerInvoker(IOptions<RecallOptions> recallOptions, IEventPr
         var primitiveEvent = Guard.AgainstNull(projectionEvent.PrimitiveEvent);
         var eventEnvelope = Guard.AgainstNull(state.EventEnvelope);
         var domainEvent = Guard.AgainstNull(Guard.AgainstNull(state.DomainEvent).Event);
-        var serviceProvider = context.ServiceProvider;
 
         if (!primitiveEvent.SequenceNumber.HasValue)
         {
@@ -43,7 +42,7 @@ public class EventHandlerInvoker(IOptions<RecallOptions> recallOptions, IEventPr
             return true;
         }
 
-        var (handled, deferred, deferredFor) = await InvokeHandlerAsync(projectionEvent.Projection, eventEnvelope, domainEvent, primitiveEvent, serviceProvider, cancellationToken).ConfigureAwait(false);
+        var (handled, deferred, deferredFor) = await InvokeHandlerAsync(context, projectionEvent.Projection, eventEnvelope, domainEvent, primitiveEvent, cancellationToken).ConfigureAwait(false);
 
         if (deferred)
         {
@@ -57,15 +56,16 @@ public class EventHandlerInvoker(IOptions<RecallOptions> recallOptions, IEventPr
         return handled;
     }
 
-    public async ValueTask<bool> InvokeImmediateAsync(Projection projection, EventEnvelope eventEnvelope, object domainEvent, PrimitiveEvent primitiveEvent, IServiceProvider serviceProvider, CancellationToken cancellationToken = default)
+    public async ValueTask<bool> InvokeImmediateAsync(IMiddlewareContext context, Projection projection, EventEnvelope eventEnvelope, object domainEvent, PrimitiveEvent primitiveEvent, CancellationToken cancellationToken = default)
     {
-        var (handled, deferred, _) = await InvokeHandlerAsync(Guard.AgainstNull(projection), Guard.AgainstNull(eventEnvelope), Guard.AgainstNull(domainEvent), Guard.AgainstNull(primitiveEvent), Guard.AgainstNull(serviceProvider), cancellationToken).ConfigureAwait(false);
+        var (handled, deferred, _) = await InvokeHandlerAsync(Guard.AgainstNull(context), Guard.AgainstNull(projection), Guard.AgainstNull(eventEnvelope), Guard.AgainstNull(domainEvent), Guard.AgainstNull(primitiveEvent), cancellationToken).ConfigureAwait(false);
 
         return handled && !deferred;
     }
 
-    private async Task<(bool Handled, bool Deferred, TimeSpan? DeferredFor)> InvokeHandlerAsync(Projection projection, EventEnvelope eventEnvelope, object domainEvent, PrimitiveEvent primitiveEvent, IServiceProvider serviceProvider, CancellationToken cancellationToken)
+    private async Task<(bool Handled, bool Deferred, TimeSpan? DeferredFor)> InvokeHandlerAsync(IMiddlewareContext context, Projection projection, EventEnvelope eventEnvelope, object domainEvent, PrimitiveEvent primitiveEvent, CancellationToken cancellationToken)
     {
+        var serviceProvider = context.ServiceProvider;
         var eventType = Guard.AgainstNull(Type.GetType(eventEnvelope.AssemblyQualifiedName, true));
         var projectionConfiguration = _eventProcessorConfiguration.GetProjection(projection.Name);
 
@@ -94,7 +94,7 @@ public class EventHandlerInvoker(IOptions<RecallOptions> recallOptions, IEventPr
             _lock.Release();
         }
 
-        var handlerContext = contextConstructor.CreateHandlerContext(projection, eventEnvelope, domainEvent, primitiveEvent);
+        var handlerContext = contextConstructor.CreateHandlerContext(context, projection, eventEnvelope, domainEvent, primitiveEvent);
 
         if (projectionConfiguration.TryGetDelegate(eventType, out var projectionDelegate))
         {

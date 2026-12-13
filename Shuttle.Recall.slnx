@@ -20,6 +20,7 @@
   </Folder>
   <Folder Name="/OpenTelemetry/">
     <Project Path="Shuttle.Recall.OpenTelemetry/Shuttle.Recall.OpenTelemetry.csproj" />
+    <Project Path="Shuttle.Recall.OpenTelemetry.Tests/Shuttle.Recall.OpenTelemetry.Tests.csproj" />
   </Folder>
   <Folder Name="/Storage/" />
   <Folder Name="/Storage/SqlServer/">

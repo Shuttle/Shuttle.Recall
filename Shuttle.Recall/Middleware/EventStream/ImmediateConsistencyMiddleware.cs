@@ -64,7 +64,12 @@ public class ImmediateConsistencyMiddleware(IOptions<RecallOptions> recallOption
         var domainEvents = state.EventStream.GetEvents(EventStream.EventRegistrationType.Committed).ToList();
         var primitiveEvents = Guard.AgainstNull(state.PrimitiveEvents);
 
-        var projectionEventService = serviceProvider.GetService<IProjectionEventService>() ?? throw new ApplicationException(Resources.ImmediateConsistencyProjectionEventServiceException);
+        var projectionEventService = serviceProvider.GetService<IProjectionEventService>();
+
+        if (projectionEventService is null or UnavailableProjectionEventService)
+        {
+            throw new ApplicationException(Resources.ImmediateConsistencyProjectionEventServiceException);
+        }
 
         foreach (var primitiveEvent in primitiveEvents)
         {
@@ -80,7 +85,7 @@ public class ImmediateConsistencyMiddleware(IOptions<RecallOptions> recallOption
             {
                 try
                 {
-                    var handled = await Guard.AgainstNull(eventHandlerInvoker).InvokeImmediateAsync(new(projectionName, 0), eventEnvelope, domainEvent.Event, primitiveEvent, serviceProvider, cancellationToken).ConfigureAwait(false);
+                    var handled = await Guard.AgainstNull(eventHandlerInvoker).InvokeImmediateAsync(context, new(projectionName, 0), eventEnvelope, domainEvent.Event, primitiveEvent, cancellationToken).ConfigureAwait(false);
 
                     if (handled)
                     {

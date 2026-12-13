@@ -344,6 +344,8 @@ Delegate handlers may declare additional parameters beyond the `IEventHandlerCon
 });
 ```
 
+The handler context's `MiddlewareContext` property exposes the context of the middleware invocation that is handling the event: the event-processing middleware (with an `EventProcessingState`) or, for immediate consistency, the save event stream middleware (with a `SaveEventStreamState`). Use it to access `Features` added by extensions (such as OpenTelemetry) or the scoped `ServiceProvider`. Handlers should not call `Abort()`; use `context.Defer()` to have the event processed again. Delegate handlers may also declare an `IMiddlewareContext` parameter directly; a generic `IMiddlewareContext<TState>` parameter is supplied only when the state is compatible (e.g. `IMiddlewareContext<EventProcessingState>` fails for immediate consistency), so prefer the non-generic interface.
+
 `AddProjection`/`AddEventHandler` also have overloads accepting a handler `Type` (with an optional `Func<Type, ServiceLifetime>` to control its registered lifetime) or an existing handler instance — useful when you want to register a handler without a generic type parameter.
 
 ## IEventProcessor Lifecycle

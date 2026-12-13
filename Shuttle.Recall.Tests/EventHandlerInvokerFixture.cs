@@ -94,6 +94,92 @@ public class EventHandlerInvokerFixture
     }
 
     [Test]
+    public async Task Should_expose_the_middleware_context_to_the_handler_async()
+    {
+        var configuration = new EventProcessorConfiguration();
+        var invoker = new EventHandlerInvoker(Options.Create(new RecallOptions()), configuration, NullLogger<EventHandlerInvoker>.Instance);
+
+        var state = new EventProcessingState(Environment.CurrentManagedThreadId);
+
+        state.ProjectionEvent = new(new("projection-1", 0), new PrimitiveEvent(Guid.NewGuid(), Guid.NewGuid(), 1, typeof(EventA).FullName!, Array.Empty<byte>(), DateTimeOffset.UtcNow).WithSequenceNumber(1));
+
+        state.SetEvent(new()
+        {
+            AssemblyQualifiedName = typeof(EventA).AssemblyQualifiedName!,
+            EventType = typeof(EventA).FullName!
+        }, new(new EventA(), 1));
+
+        IMiddlewareContext? handlerMiddlewareContext = null;
+
+        configuration.GetProjection("projection-1").AddEventHandler((IEventHandlerContext<EventA> context) =>
+        {
+            handlerMiddlewareContext = context.MiddlewareContext;
+
+            return Task.CompletedTask;
+        });
+
+        var middlewareContext = TestMiddlewareContext.Create(state);
+
+        await invoker.InvokeAsync(middlewareContext);
+
+        Assert.That(handlerMiddlewareContext, Is.SameAs(middlewareContext));
+    }
+
+    private static EventProcessingState CreateEventProcessingState()
+    {
+        var state = new EventProcessingState(Environment.CurrentManagedThreadId);
+
+        state.ProjectionEvent = new(new("projection-1", 0), new PrimitiveEvent(Guid.NewGuid(), Guid.NewGuid(), 1, typeof(EventA).FullName!, Array.Empty<byte>(), DateTimeOffset.UtcNow).WithSequenceNumber(1));
+
+        state.SetEvent(new()
+        {
+            AssemblyQualifiedName = typeof(EventA).AssemblyQualifiedName!,
+            EventType = typeof(EventA).FullName!
+        }, new(new EventA(), 1));
+
+        return state;
+    }
+
+    [Test]
+    public async Task Should_supply_the_middleware_context_as_a_delegate_parameter_async()
+    {
+        var configuration = new EventProcessorConfiguration();
+        var invoker = new EventHandlerInvoker(Options.Create(new RecallOptions()), configuration, NullLogger<EventHandlerInvoker>.Instance);
+
+        IMiddlewareContext? nonGeneric = null;
+        IMiddlewareContext<EventProcessingState>? generic = null;
+
+        configuration.GetProjection("projection-1").AddEventHandler(async (IEventHandlerContext<EventA> _, IMiddlewareContext context, IMiddlewareContext<EventProcessingState> typedContext) =>
+        {
+            nonGeneric = context;
+            generic = typedContext;
+
+            await Task.CompletedTask;
+        });
+
+        var middlewareContext = TestMiddlewareContext.Create(CreateEventProcessingState());
+
+        await invoker.InvokeAsync(middlewareContext);
+
+        Assert.That(nonGeneric, Is.SameAs(middlewareContext));
+        Assert.That(generic, Is.SameAs(middlewareContext));
+    }
+
+    [Test]
+    public void Should_fail_when_a_delegate_requests_an_incompatible_middleware_context()
+    {
+        var configuration = new EventProcessorConfiguration();
+        var invoker = new EventHandlerInvoker(Options.Create(new RecallOptions()), configuration, NullLogger<EventHandlerInvoker>.Instance);
+
+        configuration.GetProjection("projection-1").AddEventHandler(async (IEventHandlerContext<EventA> _, IMiddlewareContext<SaveEventStreamState> _) =>
+        {
+            await Task.CompletedTask;
+        });
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await invoker.InvokeAsync(TestMiddlewareContext.Create(CreateEventProcessingState())));
+    }
+
+    [Test]
     public async Task Should_be_able_to_invoke_handler_immediately_without_a_sequence_number_async()
     {
         var handler = new EventHandlerA();
@@ -122,7 +208,7 @@ public class EventHandlerInvokerFixture
 
         Assert.That(handler.Invoked, Is.False);
 
-        var result = await invoker.InvokeImmediateAsync(projection, eventEnvelope, new EventA(), primitiveEvent, serviceProvider);
+        var result = await invoker.InvokeImmediateAsync(TestMiddlewareContext.Create(new object(), serviceProvider), projection, eventEnvelope, new EventA(), primitiveEvent);
 
         Assert.That(result, Is.True);
         Assert.That(handler.Invoked, Is.True);

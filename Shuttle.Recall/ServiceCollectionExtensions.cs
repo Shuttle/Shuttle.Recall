@@ -55,6 +55,11 @@ public static class ServiceCollectionExtensions
             services.TryAddSingleton<IConcurrencyExceptionSpecification, DefaultConcurrencyExceptionSpecification>();
             services.TryAddSingleton<IEventHandlerInvoker, EventHandlerInvoker>();
 
+            // The event processing middleware depends on an `IProjectionEventService`, which an event processing
+            // implementation provides; without one (e.g. an application that only uses the event store) the placeholder
+            // keeps the middleware constructible and throws only when events are processed.
+            services.TryAddScoped<IProjectionEventService, UnavailableProjectionEventService>();
+
             var middlewareBuilder = services.AddMiddleware()
                 .AddMiddlewareFrom(typeof(EventStore).Assembly);
 

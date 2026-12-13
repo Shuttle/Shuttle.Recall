@@ -1,8 +1,6 @@
 # OpenTelemetry
 
-Adds OpenTelemetry-compatible metrics and distributed tracing to Shuttle.Recall by observing the events already exposed on `RecallOptions` — no changes are required to your event handlers or projections.
-
-This package is scoped to Recall-domain telemetry only (event envelopes, trace-context propagation, per-event spans). Every Recall operation runs as a `Shuttle.Middleware` composite middleware, so middleware-level instrumentation (invocation duration, failures) may be added by subscribing to the lifecycle events on `MiddlewareOptions` (`MiddlewareStarting`, `MiddlewareCompleted`, `MiddlewareAborted` and `MiddlewareFailed`).
+Adds OpenTelemetry-compatible metrics and distributed tracing to Shuttle.Recall — no changes are required to your event handlers or projections.  Metrics are recorded by observing the events exposed on `RecallOptions`, and tracing by inserting middleware into Recall's `Shuttle.Middleware` composite middleware.
 
 ## Installation
 
@@ -17,7 +15,7 @@ services.AddRecall()
     .AddOpenTelemetry();
 ```
 
-`RecallBuilder.AddOpenTelemetry()` subscribes to `EventStore.PrimitiveEventsSaved`, `EventProcessing.EventHandled`, and `Operation` on `RecallOptions`, recording metrics and tracing against sources named `Shuttle.Recall`.
+`RecallBuilder.AddOpenTelemetry()` subscribes to `EventStore.PrimitiveEventsSaved`, `EventProcessing.EventHandled`, and `Operation` on `RecallOptions` to record metrics, and adds the tracing middleware described below, against sources named `Shuttle.Recall`.
 
 The instrumentation is built on `System.Diagnostics.ActivitySource` / `System.Diagnostics.Metrics.Meter` directly, so this package has no dependency on the `OpenTelemetry` SDK — it only becomes "live" once something subscribes to those names, for example:
 
@@ -37,15 +35,38 @@ services.AddOpenTelemetry()
 
 ## Tracing
 
-Tracing here is scoped to the event itself, not the middleware that carries it.
+Every Recall composite middleware invocation of interest runs within an activity named after the composite middleware, started by a `CompositeActivityMiddleware` that is inserted before its first middleware.  Since the activity is started within the chain, it is `Activity.Current` for every middleware that follows, and for anything that those invoke:
 
-- **Process** – once a projection has finished handling an event, `EventEnvelope.Headers` are extracted (via `TraceContext.ExtractContext`/`ExtractBaggage`) and used as the parent for a new `Activity` named after the event type, covering the handling of that one event. It is tagged with `recall.id` (the aggregate id), `recall.event.id`, `recall.event.type`, `recall.event.version`, `recall.projection.name` and `recall.projection.sequence_number`.
+| Activity | Kind | Tags |
+| --- | --- | --- |
+| `SaveEventStreamMiddleware` | `Producer` | `recall.id`, `recall.event_stream.version`, `recall.events.count`, `recall.correlation_id` |
+| `GetEventStreamMiddleware` | `Internal` | `recall.id` |
+| `RemoveEventStreamMiddleware` | `Internal` | `recall.id` |
+| `EventProcessorStartupMiddleware` | `Internal` | |
 
-This span is deliberately opened and closed within the `EventHandled` handler rather than spanning from when the envelope was deserialized: deserialization also happens during plain aggregate replay (`EventStore.GetAsync`), which has no matching "handled" checkpoint to close a longer-lived span against.
+The trace is continued from where an event is saved to where each projection processes it, also in another process:
 
-This package does not itself write trace context into `EventEnvelope.Headers` when an event is saved — there is currently no "Save"-side span or automatic context propagation. `TraceContext.Inject` is exposed as an extension point (see below) if you want to propagate context yourself, e.g. from a custom middleware inserted into the `SaveEventStreamMiddleware` (`services.ConfigureMiddleware<SaveEventStreamMiddleware>(definition => definition.InsertBefore<IAssembleEventEnvelopesMiddleware, ...>())`) that runs on save.
+- **Save** – the `TraceContextMiddleware` is inserted after the `ICreateEventEnvelopeMiddleware` and writes the current trace context (`traceparent`, `tracestate` and `baggage`) to the `EventEnvelope.Headers` of each saved event.  The current activity is the `SaveEventStreamMiddleware` activity, itself a child of any ambient activity, such as that of an ASP.NET Core request.  Each envelope receives its own copy of the headers, so the `EventStreamBuilder` headers are not changed.
+- **Process** – the `EventActivityMiddleware` is inserted before the `IHandleEventMiddleware` of the `EventProcessingMiddleware`.  Once a projection event has been retrieved, it starts a `Consumer` activity named after the event type, parented to the trace context in the envelope's headers, with the baggage restored.  The activity is current while the projection's event handler runs, and while the event is acknowledged, so the handler's own activities and logs belong to the trace that saved the event.  It is tagged with `recall.id` (the aggregate id), `recall.event.id`, `recall.event.type`, `recall.event.version`, `recall.projection.name`, `recall.projection.sequence_number`, `recall.correlation_id` (when set) and `recall.event.deferred_until` (when the handler deferred the event).  No activity is started while the event processor polls without finding an event.
+
+An example trace of a web request that saves an event, which three projections then process, each in another service (from the [OpenTelemetry sample](https://github.com/Shuttle/Shuttle.Recall.Samples/tree/master/OpenTelemetry)):
+
+```
+POST /v1/orders                                    Server     (ASP.NET Core, orders-webapi)
+├── GetEventStreamMiddleware                       Internal   (orders-webapi)
+└── SaveEventStreamMiddleware                      Producer   (orders-webapi)
+    ├── Orders.Events.v1.OrderRegistered           Consumer   (orders-summary-server: order-summary)
+    │   └── ... spans of the event handler
+    ├── Orders.Events.v1.OrderRegistered           Consumer   (orders-risk-server: order-risk)
+    └── Orders.Events.v1.OrderRegistered           Consumer   (orders-fulfilment-server: order-fulfilment)
+```
+
+A failure of any middleware (also when the `IEventProcessingFailureMiddleware` handles the exception) is recorded against the current Recall activity by a `MiddlewareOptions.MiddlewareFailed` subscription: its status is set to `Error`, with an `exception` event.
+
+Events handled for immediate consistency (see `EventStreamBuilder.WithImmediateConsistency()`) are handled within the `SaveEventStreamMiddleware` activity.
 
 ## Extension points
 
 - `RecallTelemetry.ActivitySource` / `RecallTelemetry.Meter` – the shared instances used throughout; exposed so you can add your own spans or measurements under the same names.
-- `TraceContext.Inject` / `TraceContext.ExtractContext` / `TraceContext.ExtractBaggage` – W3C trace-context/baggage header helpers (`traceparent`/`tracestate`/`baggage`) for reading or writing `EventEnvelope.Headers` yourself. Only `ExtractContext`/`ExtractBaggage` are currently used by this package (on the processing side); `Inject` is unused internally and provided purely as a building block.
+- `TraceContext.Inject` / `TraceContext.ExtractContext` / `TraceContext.ExtractBaggage` – W3C trace-context/baggage header helpers (`traceparent`/`tracestate`/`baggage`) for reading or writing `EventEnvelope.Headers` yourself.
+- `CompositeActivityMiddleware` – may be inserted into any other composite middleware to wrap it in an activity, e.g. `definition.InsertBefore<object>(anchorType, new CompositeActivityMiddleware("MyMiddleware").InvokeAsync)`.

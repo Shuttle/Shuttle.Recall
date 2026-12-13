@@ -279,6 +279,10 @@
     <value>There is already a delegate registered that handles event type '{0}'.  Cannot register another implementation that handles the same type.</value>
     <comment>0 = event type name</comment>
   </data>
+  <data name="ProjectionDelegateMiddlewareContextException" xml:space="preserve">
+    <value>The delegate parameter of type '{0}' cannot be supplied since the event is being handled by a middleware invocation with state type '{1}'.  Use a parameter of type `IMiddlewareContext` to accept any middleware context.</value>
+    <comment>0 = parameter type name, 1 = state type name</comment>
+  </data>
   <data name="PrimitiveEventSequenceNumberException" xml:space="preserve">
     <value>PrimitiveEvent with id '{0}' and version number '{1}' has no sequence number and cannot be projected.</value>
   </data>
@@ -286,7 +290,10 @@
     <value>No `IPrimitiveEventSequencer` implementation has been registered.  Please register the dependency before calling `AddRecall()`.</value>
   </data>
   <data name="ImmediateConsistencyProjectionEventServiceException" xml:space="preserve">
-    <value>`EventProcessingOptions.ImmediateConsistency.Enabled` is `true` but no `IProjectionEventService` implementation has been registered.  Please register the dependency before calling `AddRecall()`.</value>
+    <value>`EventProcessingOptions.ImmediateConsistency.Enabled` is `true` but no `IProjectionEventService` implementation has been registered.  Please register an event processing implementation, such as `UseSqlServerEventProcessing()`.</value>
+  </data>
+  <data name="ProjectionEventServiceUnavailableException" xml:space="preserve">
+    <value>No `IProjectionEventService` implementation has been registered, so events cannot be processed.  Please register an event processing implementation, such as `UseSqlServerEventProcessing()`.</value>
   </data>
   <data name="ImmediateConsistencyActiveProjectionsException" xml:space="preserve">
     <value>Either 'ImmediateConsistency.IncludedProjections' or 'ImmediateConsistency.ExcludedProjections' may be specified, but not both.</value>

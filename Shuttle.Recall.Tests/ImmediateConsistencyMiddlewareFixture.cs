@@ -64,7 +64,7 @@ public class ImmediateConsistencyMiddlewareFixture
 
         await middleware.InvokeAsync(context, NextAsync);
 
-        eventHandlerInvoker.Verify(m => m.InvokeImmediateAsync(It.IsAny<Projection>(), It.IsAny<EventEnvelope>(), It.IsAny<object>(), It.IsAny<PrimitiveEvent>(), It.IsAny<IServiceProvider>(), It.IsAny<CancellationToken>()), Times.Never);
+        eventHandlerInvoker.Verify(m => m.InvokeImmediateAsync(It.IsAny<IMiddlewareContext>(), It.IsAny<Projection>(), It.IsAny<EventEnvelope>(), It.IsAny<object>(), It.IsAny<PrimitiveEvent>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -87,7 +87,7 @@ public class ImmediateConsistencyMiddlewareFixture
 
         await middleware.InvokeAsync(context, NextAsync);
 
-        eventHandlerInvoker.Verify(m => m.InvokeImmediateAsync(It.IsAny<Projection>(), It.IsAny<EventEnvelope>(), It.IsAny<object>(), It.IsAny<PrimitiveEvent>(), It.IsAny<IServiceProvider>(), It.IsAny<CancellationToken>()), Times.Never);
+        eventHandlerInvoker.Verify(m => m.InvokeImmediateAsync(It.IsAny<IMiddlewareContext>(), It.IsAny<Projection>(), It.IsAny<EventEnvelope>(), It.IsAny<object>(), It.IsAny<PrimitiveEvent>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -98,7 +98,7 @@ public class ImmediateConsistencyMiddlewareFixture
         var eventHandlerInvoker = new Mock<IEventHandlerInvoker>();
 
         eventHandlerInvoker
-            .Setup(m => m.InvokeImmediateAsync(It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<IServiceProvider>(), It.IsAny<CancellationToken>()))
+            .Setup(m => m.InvokeImmediateAsync(It.IsAny<IMiddlewareContext>(), It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var projectionEventService = new Mock<IProjectionEventService>();
@@ -158,7 +158,7 @@ public class ImmediateConsistencyMiddlewareFixture
         var eventHandlerInvoker = new Mock<IEventHandlerInvoker>();
 
         eventHandlerInvoker
-            .Setup(m => m.InvokeImmediateAsync(It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<IServiceProvider>(), It.IsAny<CancellationToken>()))
+            .Setup(m => m.InvokeImmediateAsync(It.IsAny<IMiddlewareContext>(), It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var projectionEventService = new Mock<IProjectionEventService>();
@@ -191,7 +191,7 @@ public class ImmediateConsistencyMiddlewareFixture
         var eventHandlerInvoker = new Mock<IEventHandlerInvoker>();
 
         eventHandlerInvoker
-            .Setup(m => m.InvokeImmediateAsync(It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<IServiceProvider>(), It.IsAny<CancellationToken>()))
+            .Setup(m => m.InvokeImmediateAsync(It.IsAny<IMiddlewareContext>(), It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("handler failed"));
 
         var projectionEventService = new Mock<IProjectionEventService>();
@@ -235,7 +235,7 @@ public class ImmediateConsistencyMiddlewareFixture
         var eventHandlerInvoker = new Mock<IEventHandlerInvoker>();
 
         eventHandlerInvoker
-            .Setup(m => m.InvokeImmediateAsync(It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<IServiceProvider>(), It.IsAny<CancellationToken>()))
+            .Setup(m => m.InvokeImmediateAsync(It.IsAny<IMiddlewareContext>(), It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var projectionEventService = new Mock<IProjectionEventService>();
@@ -273,7 +273,7 @@ public class ImmediateConsistencyMiddlewareFixture
         var eventHandlerInvoker = new Mock<IEventHandlerInvoker>();
 
         eventHandlerInvoker
-            .Setup(m => m.InvokeImmediateAsync(It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<IServiceProvider>(), It.IsAny<CancellationToken>()))
+            .Setup(m => m.InvokeImmediateAsync(It.IsAny<IMiddlewareContext>(), It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var projectionEventService = new Mock<IProjectionEventService>();

@@ -259,11 +259,20 @@ namespace Shuttle.Recall {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to `EventProcessingOptions.ImmediateConsistency.Enabled` is `true` but no `IProjectionEventService` implementation has been registered.  Please register the dependency before calling `AddRecall()`..
+        ///   Looks up a localized string similar to `EventProcessingOptions.ImmediateConsistency.Enabled` is `true` but no `IProjectionEventService` implementation has been registered.  Please register an event processing implementation, such as `UseSqlServerEventProcessing()`..
         /// </summary>
         public static string ImmediateConsistencyProjectionEventServiceException {
             get {
                 return ResourceManager.GetString("ImmediateConsistencyProjectionEventServiceException", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to No `IProjectionEventService` implementation has been registered, so events cannot be processed.  Please register an event processing implementation, such as `UseSqlServerEventProcessing()`..
+        /// </summary>
+        public static string ProjectionEventServiceUnavailableException {
+            get {
+                return ResourceManager.GetString("ProjectionEventServiceUnavailableException", resourceCulture);
             }
         }
 
@@ -408,6 +417,15 @@ namespace Shuttle.Recall {
         public static string ProjectionDelegateEventTypeAlreadyRegisteredException {
             get {
                 return ResourceManager.GetString("ProjectionDelegateEventTypeAlreadyRegisteredException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The delegate parameter of type &apos;{0}&apos; cannot be supplied since the event is being handled by a middleware invocation with state type &apos;{1}&apos;.  Use a parameter of type `IMiddlewareContext` to accept any middleware context..
+        /// </summary>
+        public static string ProjectionDelegateMiddlewareContextException {
+            get {
+                return ResourceManager.GetString("ProjectionDelegateMiddlewareContextException", resourceCulture);
             }
         }
         
