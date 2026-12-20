@@ -31,17 +31,17 @@ VALUES
 
     public async ValueTask<bool> ContainsAsync(string key, CancellationToken cancellationToken = default)
     {
-        return await dbContext.Database.SqlQueryRaw<int>($"SELECT COUNT(1) [Value] FROM [{schemaAccessor.Schema}].[IdKey] WHERE UniqueKey = @Key", new SqlParameter("@Key", key)).FirstOrDefaultAsync(cancellationToken) > 0;
+        return await dbContext.Database.SqlQueryRaw<int>($"SELECT COUNT(1) [Value] FROM [{schemaAccessor.Schema}].[IdKey] WHERE UniqueKey = @Key", new SqlParameter("@Key", key)).SingleOrDefaultAsync(cancellationToken) > 0;
     }
 
     public async ValueTask<bool> ContainsAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        return await dbContext.Database.SqlQueryRaw<int>($"SELECT COUNT(1) [Value] FROM [{schemaAccessor.Schema}].[IdKey] WHERE Id = @Id", new SqlParameter("@Id", id)).FirstOrDefaultAsync(cancellationToken) > 0;
+        return await dbContext.Database.SqlQueryRaw<int>($"SELECT COUNT(1) [Value] FROM [{schemaAccessor.Schema}].[IdKey] WHERE Id = @Id", new SqlParameter("@Id", id)).SingleOrDefaultAsync(cancellationToken) > 0;
     }
 
     public async ValueTask<Guid?> FindAsync(string key, CancellationToken cancellationToken = default)
     {
-        return await dbContext.Database.SqlQueryRaw<Guid?>($"SELECT Id [Value] FROM [{schemaAccessor.Schema}].[IdKey] WHERE UniqueKey = @Key", new SqlParameter("@Key", key)).FirstOrDefaultAsync(cancellationToken);
+        return await dbContext.Database.SqlQueryRaw<Guid?>($"SELECT Id [Value] FROM [{schemaAccessor.Schema}].[IdKey] WHERE UniqueKey = @Key", new SqlParameter("@Key", key)).SingleOrDefaultAsync(cancellationToken);
     }
 
     public async Task RekeyAsync(string key, string rekey, CancellationToken cancellationToken = default)
