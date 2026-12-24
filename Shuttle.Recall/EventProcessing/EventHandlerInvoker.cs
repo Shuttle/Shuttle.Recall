@@ -15,7 +15,7 @@ public class EventHandlerInvoker(IOptions<RecallOptions> recallOptions, IEventPr
     private readonly Dictionary<Type, HandlerContextConstructorInvoker> _handlerContextConstructorInvokers = new();
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly ILogger<EventHandlerInvoker> _logger = logger ?? NullLogger<EventHandlerInvoker>.Instance;
-    private readonly Dictionary<Type, ProcessEventMethodInvoker> _processEventMethodInvokers = new();
+    private readonly Dictionary<(Type HandlerType, Type EventType), ProcessEventMethodInvoker> _processEventMethodInvokers = new();
     private readonly RecallOptions _recallOptions = Guard.AgainstNull(Guard.AgainstNull(recallOptions).Value);
 
     public async ValueTask<bool> InvokeAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default)
@@ -126,7 +126,7 @@ public class EventHandlerInvoker(IOptions<RecallOptions> recallOptions, IEventPr
 
             try
             {
-                if (!_processEventMethodInvokers.TryGetValue(eventType, out processEventMethodInvoker))
+                if (!_processEventMethodInvokers.TryGetValue((handler.GetType(), eventType), out processEventMethodInvoker))
                 {
                     var interfaceType = EventHandlerType.MakeGenericType(eventType);
                     var methodInfo = handler.GetType().GetInterfaceMap(interfaceType).TargetMethods.SingleOrDefault();
@@ -138,7 +138,7 @@ public class EventHandlerInvoker(IOptions<RecallOptions> recallOptions, IEventPr
 
                     processEventMethodInvoker = new(methodInfo);
 
-                    _processEventMethodInvokers.Add(eventType, processEventMethodInvoker);
+                    _processEventMethodInvokers.Add((handler.GetType(), eventType), processEventMethodInvoker);
                 }
             }
             finally
