@@ -19,6 +19,11 @@ public class SqlServerStorageOptionsValidator : IValidateOptions<SqlServerStorag
             return ValidateOptionsResult.Fail(Resources.SchemaOptionException);
         }
 
+        if (!string.IsNullOrWhiteSpace(options.IdKeySecret) && options.IdKeySecret.Length < SqlServerStorageOptions.MinimumIdKeySecretLength)
+        {
+            return ValidateOptionsResult.Fail(string.Format(Resources.IdKeySecretOptionException, SqlServerStorageOptions.MinimumIdKeySecretLength));
+        }
+
         return ValidateOptionsResult.Success;
     }
 }

@@ -11,6 +11,8 @@ Every event store operation and every projection event is processed by a composi
 | `Shuttle.Recall` | The core event-sourcing mechanism (`IEventStore`, `IEventProcessor`, projections). |
 | [`Shuttle.Recall.SqlServer.Storage`](Shuttle.Recall.SqlServer.Storage/README.md) | Sql Server event storage (`IPrimitiveEventRepository`, `IPrimitiveEventSequencer`, `IIdKeyRepository`). |
 | [`Shuttle.Recall.SqlServer.EventProcessing`](Shuttle.Recall.SqlServer.EventProcessing/README.md) | Sql Server projection processing (`IProjectionEventService`), including immediate consistency tracking. |
+| [`Shuttle.Recall.Encryption`](Shuttle.Recall.Encryption/README.md) | Encrypts selected event properties, such as personal data, using a key per event stream. |
+| [`Shuttle.Recall.SqlServer.Encryption`](Shuttle.Recall.SqlServer.Encryption/README.md) | Sql Server key store for `Shuttle.Recall.Encryption` (`IEncryptionKeyStore`). |
 | [`Shuttle.Recall.OpenTelemetry`](Shuttle.Recall.OpenTelemetry/README.md) | OpenTelemetry metrics and tracing for Recall-domain events. |
 | [`Shuttle.Recall.Testing`](Shuttle.Recall.Testing/README.md) | Base fixtures to verify custom storage/event-processing implementations. |
 | `Shuttle.Recall.WebApi.Contracts` | Contracts of the `Shuttle.Recall.WebApi`. |
@@ -138,7 +140,7 @@ Immediate consistency requires an `IProjectionEventService` to be registered (e.
 
 `RecallOptions` also exposes a top-level `Operation` (`AsyncEvent<OperationEventArgs>`), a general-purpose instrumentation hook raised around internal `Shuttle.Recall` operations, carrying an operation name and associated data.
 
-There is currently no built-in compression or encryption of stored events — if you need either, apply it in a custom `ISerializer` implementation.
+Event properties may be encrypted using [`Shuttle.Recall.Encryption`](Shuttle.Recall.Encryption/README.md). There is no built-in compression; it may be applied in a custom `ISerializer` implementation, or by using [middleware](#middleware).
 
 ## Usage
 
@@ -157,14 +159,14 @@ await eventStore.SaveAsync(stream);
 ### Saving with Headers
 
 ```csharp
-var stream = await eventStore.GetAsync(streamId, builder =>
-{
-    builder.AddHeader("key", "value");
-});
+var stream = await eventStore.GetAsync(streamId);
 
 stream.Add(new SomeEvent { Data = "example" });
 
-await eventStore.SaveAsync(stream);
+await eventStore.SaveAsync(stream, builder =>
+{
+    builder.AddHeader("key", "value");
+});
 ```
 
 ### Saving with Concurrency Check
@@ -255,6 +257,44 @@ stream.Remove();
 
 await eventStore.RemoveAsync(streamId);
 ```
+
+### Rewriting Events
+
+`IPrimitiveEventRepository.RewriteAsync` replaces the `EventEnvelope` of events that have already been saved. This changes history, so it is deliberately only available on the repository and not on the `IEventStore`. It is intended for exceptional cases, such as encrypting or removing personal data.
+
+Each event is matched on its `Id`, `Version`, and `EventId`, and an `InvalidOperationException` is thrown when there is no match. Nothing other than the `EventEnvelope` is changed. Use a transaction when all the events have to be rewritten, or none.
+
+This example uses the middleware that the event store uses to read and assemble the envelopes, so that any encryption is applied as well:
+
+```csharp
+var rewritten = new List<PrimitiveEvent>();
+
+foreach (var primitiveEvent in await primitiveEventRepository.GetAsync(streamId))
+{
+    var getState = new GetEventEnvelopeState(primitiveEvent);
+
+    await getEventEnvelopeMiddleware.InvokeAsync(getState); // IGetEventEnvelopeMiddleware
+
+    var original = getState.EventEnvelope!;
+    var assembleState = new AssembleEventEnvelopeState(primitiveEvent.Id, getState.DomainEvent!, new() { Headers = original.Headers });
+
+    await assembleEventEnvelopeMiddleware.InvokeAsync(assembleState); // IAssembleEventEnvelopeMiddleware
+
+    var eventEnvelope = assembleState.EventEnvelope!;
+
+    // a new envelope receives new values, so the original values have to be restored
+    eventEnvelope.EventId = original.EventId;
+    eventEnvelope.RecordedAt = original.RecordedAt;
+
+    var bytes = await (await serializer.SerializeAsync(eventEnvelope)).ToBytesAsync();
+
+    rewritten.Add(new(primitiveEvent.Id, primitiveEvent.EventId, primitiveEvent.Version, primitiveEvent.EventType, bytes, primitiveEvent.RecordedAt));
+}
+
+await primitiveEventRepository.RewriteAsync(rewritten);
+```
+
+Projections that have already processed an event are not affected by the rewrite, and an event processor may still have the previous version of an event cached for a short while. Save another event that projections can use to update their data.
 
 ### Checking Whether a Stream Needs Saving
 
@@ -413,6 +453,42 @@ services.AddMiddleware()
 ```
 
 A middleware either calls `next` or calls `context.Abort()`. `ConfigureMiddleware` modifications are always applied after the base definition, so they may be registered before or after `AddRecall`. Lifecycle events for every middleware invocation (`MiddlewareStarting`, `MiddlewareCompleted`, `MiddlewareAborted` and `MiddlewareFailed`) are available on `MiddlewareOptions`. See [`Shuttle.Middleware`](https://github.com/Shuttle/Shuttle.Middleware) for delegate middleware, `Replace`, `Remove` and validation.
+
+### Encrypting Events
+
+To encrypt only selected properties, use [`Shuttle.Recall.Encryption`](Shuttle.Recall.Encryption/README.md). Middleware may be used to encrypt entire events using a key that is specific to the event stream, with the key identifier stored in the headers of the event:
+
+- **Save** — `AssembleEventEnvelopeState.Id` is the id of the event stream. Each `EventEnvelope` has its own copy of the `EventStreamBuilder` headers, so a header that is added for one event does not appear on the others.
+- **Retrieve** — `GetEventEnvelopeState.PrimitiveEvent.Id` is the id of the event stream, and the headers are available on `GetEventEnvelopeState.EventEnvelope`. This applies to event streams as well as projections.
+
+```csharp
+public interface IEncryptEventMiddleware : IMiddleware<AssembleEventEnvelopeState>;
+
+// `IEventCipher` represents your own encryption service
+public class EncryptEventMiddleware(IEventCipher cipher) : IEncryptEventMiddleware
+{
+    public async Task InvokeAsync(IMiddlewareContext<AssembleEventEnvelopeState> context, MiddlewareDelegate next, CancellationToken cancellationToken = default)
+    {
+        var eventEnvelope = context.State.EventEnvelope!;
+        var encrypted = await cipher.EncryptAsync(context.State.Id, eventEnvelope.Event, cancellationToken);
+
+        eventEnvelope.Event = encrypted.Bytes;
+        eventEnvelope.Headers.Add(new() { Key = "encryption-key-id", Value = encrypted.KeyId });
+
+        await next(cancellationToken);
+    }
+}
+```
+
+```csharp
+services.AddMiddleware()
+    .AddMiddleware<IEncryptEventMiddleware, EncryptEventMiddleware>()
+    .AddMiddleware<IDecryptEventMiddleware, DecryptEventMiddleware>()
+    .ConfigureMiddleware<AssembleEventEnvelopeMiddleware>(definition => definition.InsertAfter<ICreateEventEnvelopeMiddleware, IEncryptEventMiddleware>())
+    .ConfigureMiddleware<GetEventEnvelopeMiddleware>(definition => definition.InsertBefore<IDeserializeEventMiddleware, IDecryptEventMiddleware>());
+```
+
+The `DecryptEventMiddleware` does the reverse: when the header is present, it replaces `EventEnvelope.Event` with the decrypted bytes before the event is deserialized.
 
 ## EventEnvelope Properties
 

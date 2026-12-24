@@ -4,12 +4,6 @@ namespace Shuttle.Recall.Testing;
 
 public class FixtureFileLogger : ILogger, IDisposable
 {
-    private sealed class NullScope : IDisposable
-    {
-        public static NullScope Instance { get; } = new();
-        public void Dispose() { }
-    }
-
     private static readonly Lock Lock = new();
     private readonly StreamWriter _stream;
     private DateTime _previousLogDateTime = DateTime.MinValue;
@@ -55,5 +49,14 @@ public class FixtureFileLogger : ILogger, IDisposable
     public IDisposable BeginScope<TState>(TState state) where TState : notnull
     {
         return NullScope.Instance;
+    }
+
+    private sealed class NullScope : IDisposable
+    {
+        public static NullScope Instance { get; } = new();
+
+        public void Dispose()
+        {
+        }
     }
 }

@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
-using Shuttle.Reflection;
 using Shuttle.Recall.SqlServer.Storage;
+using Shuttle.Reflection;
 
 namespace Shuttle.Recall.SqlServer.EventProcessing;
 
@@ -25,7 +25,7 @@ public class EventProcessingHostedService(IOptions<RecallOptions> recallOptions,
 
         using var scope = serviceScopeFactory.CreateScope();
         await using var dbContext = scope.ServiceProvider.GetRequiredService<SqlServerEventProcessingDbContext>();
-        
+
         if (sqlServerStorageOptions.Value.ConfigureDatabase)
         {
             var retry = true;

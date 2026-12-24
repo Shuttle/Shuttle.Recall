@@ -6,9 +6,9 @@ namespace Shuttle.Recall;
 
 public class EventMethodInvoker(IOptions<RecallOptions> recallOptions) : IEventMethodInvoker
 {
-    private readonly RecallOptions _recallOptions = Guard.AgainstNull(Guard.AgainstNull(recallOptions).Value);
     private readonly Dictionary<string, MethodInfo> _cache = new();
     private readonly Lock _lock = new();
+    private readonly RecallOptions _recallOptions = Guard.AgainstNull(Guard.AgainstNull(recallOptions).Value);
 
     public void Apply(object instance, IEnumerable<object> events)
     {

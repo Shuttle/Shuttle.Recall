@@ -37,7 +37,7 @@ public class EventHandlerInvokerFixture
             {
                 builder.AddEventHandler(handler);
             });
-                
+
 
         var serviceProvider = services.BuildServiceProvider();
 
@@ -60,6 +60,67 @@ public class EventHandlerInvokerFixture
 
         Assert.That(result, Is.True);
         Assert.That(handler.Invoked, Is.True);
+    }
+
+    public class EventB;
+
+    public class EventHandlerAB : IEventHandler<EventA>, IEventHandler<EventB>
+    {
+        public List<string> Invocations { get; } = [];
+
+        public Task HandleAsync(IEventHandlerContext<EventA> context, CancellationToken cancellationToken = default)
+        {
+            Invocations.Add(nameof(EventA));
+
+            return Task.CompletedTask;
+        }
+
+        public Task HandleAsync(IEventHandlerContext<EventB> context, CancellationToken cancellationToken = default)
+        {
+            Invocations.Add(nameof(EventB));
+
+            return Task.CompletedTask;
+        }
+    }
+
+    [Test]
+    public async Task Should_invoke_the_handler_of_each_projection_that_handles_the_same_event_type_async()
+    {
+        var handlerA = new EventHandlerA();
+        var handlerAB = new EventHandlerAB();
+        var services = new ServiceCollection();
+
+        services.AddLogging();
+
+        services.AddRecall()
+            .AddProjection("projection-1", handlerA)
+            .AddProjection("projection-2", handlerAB);
+
+        var serviceProvider = services.BuildServiceProvider();
+        var invoker = serviceProvider.GetRequiredService<IEventHandlerInvoker>();
+
+        await InvokeAsync("projection-1", new EventA());
+
+        Assert.That(handlerA.Invoked, Is.True);
+        Assert.That(handlerAB.Invocations, Is.Empty);
+
+        await InvokeAsync("projection-2", new EventA());
+        await InvokeAsync("projection-2", new EventB());
+
+        Assert.That(handlerAB.Invocations, Is.EqualTo(new[] { nameof(EventA), nameof(EventB) }));
+
+        async Task InvokeAsync(string projectionName, object domainEvent)
+        {
+            var eventType = domainEvent.GetType();
+            var primitiveEvent = new PrimitiveEvent(Guid.NewGuid(), Guid.NewGuid(), 1, eventType.FullName!, Array.Empty<byte>(), DateTimeOffset.UtcNow);
+            var eventEnvelope = new EventEnvelope
+            {
+                AssemblyQualifiedName = eventType.AssemblyQualifiedName!,
+                EventType = eventType.FullName!
+            };
+
+            Assert.That(await invoker.InvokeImmediateAsync(TestMiddlewareContext.Create(new object(), serviceProvider), new(projectionName, 0), eventEnvelope, domainEvent, primitiveEvent), Is.True);
+        }
     }
 
     [Test]

@@ -6,7 +6,8 @@ namespace Shuttle.Recall;
 public interface IRetrieveProjectionEventMiddleware : IMiddleware<EventProcessingState>;
 
 /// <summary>
-///     Retrieves the next projection event from the `IProjectionEventService`; the invocation is aborted when there is none.
+///     Retrieves the next projection event from the `IProjectionEventService`; the invocation is aborted when there is
+///     none.
 /// </summary>
 public class RetrieveProjectionEventMiddleware(IProjectionEventService projectionEventService) : IRetrieveProjectionEventMiddleware
 {

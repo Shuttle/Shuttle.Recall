@@ -4,16 +4,6 @@ namespace Shuttle.Recall.OpenTelemetry;
 
 public static class RecallOptionsTelemetryExtensions
 {
-    // Operation strings look like "[GetAsync] : id = '...'" or "[PrimitiveEventSequencer/Completed] :
-    // rows affected = 42" - the bracketed prefix is always the stable part, so that's what gets tagged.
-    private static string OperationTag(string operation)
-    {
-        var start = operation.IndexOf('[');
-        var end = operation.IndexOf(']');
-
-        return start < 0 || end < 0 || end <= start ? operation : operation[(start + 1)..end];
-    }
-
     extension(RecallOptions recallOptions)
     {
         /// <summary>
@@ -56,5 +46,15 @@ public static class RecallOptionsTelemetryExtensions
                 return Task.CompletedTask;
             };
         }
+    }
+
+    // Operation strings look like "[GetAsync] : id = '...'" or "[PrimitiveEventSequencer/Completed] :
+    // rows affected = 42" - the bracketed prefix is always the stable part, so that's what gets tagged.
+    private static string OperationTag(string operation)
+    {
+        var start = operation.IndexOf('[');
+        var end = operation.IndexOf(']');
+
+        return start < 0 || end < 0 || end <= start ? operation : operation[(start + 1)..end];
     }
 }

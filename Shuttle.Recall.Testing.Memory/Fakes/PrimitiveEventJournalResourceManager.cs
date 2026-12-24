@@ -6,8 +6,8 @@ namespace Shuttle.Recall.Testing.Memory.Fakes;
 public class PrimitiveEventJournalResourceManager(IPrimitiveEventStore primitiveEventStore, List<PrimitiveEventJournal> primitiveEventJournals)
     : IEnlistmentNotification
 {
-    private readonly IPrimitiveEventStore _primitiveEventStore = Guard.AgainstNull(primitiveEventStore);
     private readonly List<PrimitiveEventJournal> _primitiveEventJournals = Guard.AgainstNull(primitiveEventJournals);
+    private readonly IPrimitiveEventStore _primitiveEventStore = Guard.AgainstNull(primitiveEventStore);
 
     public void Commit(Enlistment enlistment)
     {

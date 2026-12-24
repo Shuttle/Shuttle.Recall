@@ -6,7 +6,8 @@ namespace Shuttle.Recall;
 public interface IAssembleEventEnvelopesMiddleware : IMiddleware<SaveEventStreamState>;
 
 /// <summary>
-///     Assembles the `EventEnvelope` of each event appended to the event stream, using the `AssembleEventEnvelopeMiddleware`.
+///     Assembles the `EventEnvelope` of each event appended to the event stream, using the
+///     `AssembleEventEnvelopeMiddleware`.
 /// </summary>
 public class AssembleEventEnvelopesMiddleware(IAssembleEventEnvelopeMiddleware assembleEventEnvelopeMiddleware) : IAssembleEventEnvelopesMiddleware
 {
@@ -19,7 +20,7 @@ public class AssembleEventEnvelopesMiddleware(IAssembleEventEnvelopeMiddleware a
 
         foreach (var appendedEvent in state.EventStream.GetEvents())
         {
-            var assembleEventEnvelopeState = new AssembleEventEnvelopeState(appendedEvent, state.EventStreamBuilder);
+            var assembleEventEnvelopeState = new AssembleEventEnvelopeState(state.EventStream.Id, appendedEvent, state.EventStreamBuilder);
 
             await assembleEventEnvelopeMiddleware.InvokeAsync(assembleEventEnvelopeState, cancellationToken).ConfigureAwait(false);
 

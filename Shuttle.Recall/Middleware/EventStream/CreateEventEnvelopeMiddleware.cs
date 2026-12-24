@@ -22,7 +22,8 @@ public class CreateEventEnvelopeMiddleware : ICreateEventEnvelopeMiddleware
             EventType = Guard.AgainstEmpty(domainEventType.FullName),
             Version = domainEvent.Version,
             AssemblyQualifiedName = Guard.AgainstEmpty(domainEventType.AssemblyQualifiedName),
-            Headers = state.EventStreamBuilder.Headers
+            // each envelope has its own headers so that a header added for one event does not appear on the others
+            Headers = state.EventStreamBuilder.Headers.Select(header => new EnvelopeHeader { Key = header.Key, Value = header.Value }).ToList()
         };
 
         await Guard.AgainstNull(next)(cancellationToken).ConfigureAwait(false);

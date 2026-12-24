@@ -7,10 +7,10 @@ public class EventStreamBuilder
     public List<EnvelopeHeader> Headers { get; set; } = [];
 
     /// <summary>
-    /// When set, requests that this save be processed using immediate consistency, regardless of
-    /// <see cref="ImmediateConsistencyOptions.Enabled"/>. An explicit request applies to every registered projection:
-    /// <see cref="ImmediateConsistencyOptions.IncludedProjections"/> /
-    /// <see cref="ImmediateConsistencyOptions.ExcludedProjections"/> are not applied to it.
+    ///     When set, requests that this save be processed using immediate consistency, regardless of
+    ///     <see cref="ImmediateConsistencyOptions.Enabled" />. An explicit request applies to every registered projection:
+    ///     <see cref="ImmediateConsistencyOptions.IncludedProjections" /> /
+    ///     <see cref="ImmediateConsistencyOptions.ExcludedProjections" /> are not applied to it.
     /// </summary>
     public bool ImmediateConsistency { get; private set; }
 

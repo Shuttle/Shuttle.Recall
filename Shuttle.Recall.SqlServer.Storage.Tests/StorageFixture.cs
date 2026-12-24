@@ -13,6 +13,17 @@ public class StorageFixture : RecallFixture
     [Test]
     public async Task Should_be_able_to_exercise_event_store_async()
     {
+        await ExerciseStorageAsync(GetFixtureOptions());
+    }
+
+    [Test]
+    public async Task Should_be_able_to_exercise_rewrite_async()
+    {
+        await ExerciseRewriteAsync(GetFixtureOptions());
+    }
+
+    private RecallFixtureOptions GetFixtureOptions()
+    {
         var configuration = new ConfigurationBuilder()
             .AddUserSecrets<StorageFixture>()
             .Build();
@@ -27,7 +38,7 @@ public class StorageFixture : RecallFixture
             })
             .Services;
 
-        var fixtureOptions = new RecallFixtureOptions(services)
+        return new RecallFixtureOptions(services)
             .WithStarting(async serviceProvider =>
             {
                 var options = serviceProvider.GetRequiredService<IOptions<SqlServerStorageOptions>>().Value;
@@ -41,8 +52,6 @@ public class StorageFixture : RecallFixture
                 await dbContext.Database.ExecuteSqlRawAsync($"DELETE FROM [{options.Schema}].[PrimitiveEvent] WHERE Id IN ({knownAggregateIds})");
 #pragma warning restore EF1002
             });
-
-        await ExerciseStorageAsync(fixtureOptions);
     }
 
 

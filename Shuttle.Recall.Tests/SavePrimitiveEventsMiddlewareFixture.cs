@@ -1,7 +1,6 @@
 ﻿using Microsoft.Extensions.Options;
 using Moq;
 using NUnit.Framework;
-using Shuttle.Middleware;
 using Shuttle.Serialization;
 
 namespace Shuttle.Recall.Tests;

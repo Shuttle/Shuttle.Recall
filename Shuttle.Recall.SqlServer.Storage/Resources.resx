@@ -127,6 +127,15 @@
     <value>Could not resolve a 'DbConnection' service with key '{0}'.</value>
     <comment>0 = key</comment>
   </data>
+  <data name="IdKeySecretMismatchException" xml:space="preserve">
+    <value>The 'SqlServerStorageOptions.IdKeySecret' is not the secret that the keys in schema '{0}' have been hashed with.  Every application that uses the database has to use the same secret.</value>
+  </data>
+  <data name="IdKeySecretOptionException" xml:space="preserve">
+    <value>The 'SqlServerStorageOptions.IdKeySecret' has to be at least {0} characters in length.</value>
+  </data>
+  <data name="IdKeySecretRequiredException" xml:space="preserve">
+    <value>The 'SqlServerStorageOptions.IdKeySecret' is required in order to use the 'IIdKeyRepository'.</value>
+  </data>
   <data name="SchemaOptionException" xml:space="preserve">
     <value>No 'SqlServerStorageOptions.Schema' has been specified.</value>
   </data>

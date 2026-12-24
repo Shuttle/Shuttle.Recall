@@ -3,9 +3,9 @@ namespace Shuttle.Recall.WebApi.Contracts.v1;
 public class Rebuild
 {
     /// <summary>
-    ///     All sequenced events with a sequence number greater than or equal to this value are removed.  When `null` no events are removed.
+    ///     The projections that should be reset to start processing from the beginning of the event store.
     /// </summary>
-    public long? SequenceNumberFromInclusive { get; set; }
+    public List<string> ProjectionNames { get; set; } = [];
 
     /// <summary>
     ///     The projection tables (as configured for the event store) that should be cleared.
@@ -13,9 +13,10 @@ public class Rebuild
     public List<string> ProjectionTables { get; set; } = [];
 
     /// <summary>
-    ///     The projections that should be reset to start processing from the beginning of the event store.
+    ///     All sequenced events with a sequence number greater than or equal to this value are removed.  When `null` no events
+    ///     are removed.
     /// </summary>
-    public List<string> ProjectionNames { get; set; } = [];
+    public long? SequenceNumberFromInclusive { get; set; }
 
     public class Result
     {

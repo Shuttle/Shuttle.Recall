@@ -4,5 +4,16 @@ public interface IPrimitiveEventRepository
 {
     Task<IEnumerable<PrimitiveEvent>> GetAsync(Guid id, CancellationToken cancellationToken = default);
     Task RemoveAsync(Query.PrimitiveEvent.Specification specification, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Replaces the `EventEnvelope` of primitive events that have already been saved.  This changes history and should
+    ///     only be
+    ///     used deliberately, e.g. to encrypt or remove personal data.
+    ///     Each primitive event is matched on its `Id`, `Version`, and `EventId`; implementations must throw an
+    ///     `InvalidOperationException` when there is no match, and may not change anything other than the `EventEnvelope`.
+    ///     Atomicity across the primitive events is only guaranteed when invoked within a transaction.
+    /// </summary>
+    Task RewriteAsync(IEnumerable<PrimitiveEvent> primitiveEvents, CancellationToken cancellationToken = default);
+
     Task SaveAsync(IEnumerable<PrimitiveEvent> primitiveEvents, CancellationToken cancellationToken = default);
 }

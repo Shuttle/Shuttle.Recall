@@ -6,20 +6,6 @@ public static class EventStreamExtensions
 {
     extension(EventStream stream)
     {
-        public EventStream MustHaveEvents()
-        {
-            ArgumentNullException.ThrowIfNull(stream);
-
-            return stream.IsEmpty ? throw new EventStreamException(string.Format(Resources.EventStreamEmptyException, stream.Id)) : stream;
-        }
-
-        public EventStream MustBeEmpty()
-        {
-            ArgumentNullException.ThrowIfNull(stream);
-
-            return !stream.IsEmpty ? throw new EventStreamException(string.Format(Resources.EventStreamNotEmptyException, stream.Id)) : stream;
-        }
-
         public T Get<T>() where T : class
         {
             ArgumentNullException.ThrowIfNull(stream);
@@ -58,6 +44,20 @@ public static class EventStreamExtensions
             }
 
             return result;
+        }
+
+        public EventStream MustBeEmpty()
+        {
+            ArgumentNullException.ThrowIfNull(stream);
+
+            return !stream.IsEmpty ? throw new EventStreamException(string.Format(Resources.EventStreamNotEmptyException, stream.Id)) : stream;
+        }
+
+        public EventStream MustHaveEvents()
+        {
+            ArgumentNullException.ThrowIfNull(stream);
+
+            return stream.IsEmpty ? throw new EventStreamException(string.Format(Resources.EventStreamEmptyException, stream.Id)) : stream;
         }
     }
 }

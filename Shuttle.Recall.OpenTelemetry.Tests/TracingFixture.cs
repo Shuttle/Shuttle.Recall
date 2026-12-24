@@ -21,6 +21,21 @@ public class TracingFixture
     private readonly ConcurrentQueue<Activity> _activities = new();
     private ActivityListener? _listener;
 
+    private static async Task SaveAsync(IServiceProvider serviceProvider, Guid id, params string[] products)
+    {
+        await using var scope = serviceProvider.CreateAsyncScope();
+
+        var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
+        var stream = await eventStore.GetAsync(id);
+
+        foreach (var product in products)
+        {
+            stream.Add(new ItemAdded { Product = product, Quantity = 1, Cost = 1 });
+        }
+
+        await eventStore.SaveAsync(stream);
+    }
+
     [SetUp]
     public void SetUp()
     {
@@ -29,17 +44,40 @@ public class TracingFixture
         _listener = new()
         {
             ShouldListenTo = source => source.Name is RecallTelemetry.ActivitySourceName or TestActivitySourceName,
-            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            Sample = (ref _) => ActivitySamplingResult.AllDataAndRecorded,
             ActivityStopped = activity => _activities.Enqueue(activity)
         };
 
         ActivitySource.AddActivityListener(_listener);
     }
 
-    [TearDown]
-    public void TearDown()
+    [Test]
+    public async Task Should_not_change_the_headers_of_the_event_stream_builder_async()
     {
-        _listener?.Dispose();
+        var handler = new RecordingHandler(1);
+
+        await using var serviceProvider = await StartAsync(handler);
+
+        var id = Guid.NewGuid();
+        var headers = new List<EnvelopeHeader> { new() { Key = "custom", Value = "value" } };
+
+        using (TestActivitySource.StartActivity("request"))
+        {
+            await using var scope = serviceProvider.CreateAsyncScope();
+
+            var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
+            var stream = await eventStore.GetAsync(id);
+
+            stream.Add(new ItemAdded { Product = "item-1", Quantity = 1, Cost = 1 });
+
+            await eventStore.SaveAsync(stream, builder => builder.Headers = headers);
+        }
+
+        await handler.WaitAsync();
+        await StopAsync(serviceProvider);
+
+        Assert.That(headers, Has.Count.EqualTo(1));
+        Assert.That(handler.Headers.Single().Select(header => header.Key), Is.EquivalentTo(new[] { "custom", TraceContext.TraceParentHeaderKey, TraceContext.BaggageHeaderKey }).Or.EquivalentTo(new[] { "custom", TraceContext.TraceParentHeaderKey }));
     }
 
     [Test]
@@ -101,35 +139,6 @@ public class TracingFixture
     }
 
     [Test]
-    public async Task Should_not_change_the_headers_of_the_event_stream_builder_async()
-    {
-        var handler = new RecordingHandler(1);
-
-        await using var serviceProvider = await StartAsync(handler);
-
-        var id = Guid.NewGuid();
-        var headers = new List<EnvelopeHeader> { new() { Key = "custom", Value = "value" } };
-
-        using (TestActivitySource.StartActivity("request"))
-        {
-            await using var scope = serviceProvider.CreateAsyncScope();
-
-            var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
-            var stream = await eventStore.GetAsync(id);
-
-            stream.Add(new ItemAdded { Product = "item-1", Quantity = 1, Cost = 1 });
-
-            await eventStore.SaveAsync(stream, builder => builder.Headers = headers);
-        }
-
-        await handler.WaitAsync();
-        await StopAsync(serviceProvider);
-
-        Assert.That(headers, Has.Count.EqualTo(1));
-        Assert.That(handler.Headers.Single().Select(header => header.Key), Is.EquivalentTo(new[] { "custom", TraceContext.TraceParentHeaderKey, TraceContext.BaggageHeaderKey }).Or.EquivalentTo(new[] { "custom", TraceContext.TraceParentHeaderKey }));
-    }
-
-    [Test]
     public async Task Should_record_a_projection_failure_on_the_event_activity_async()
     {
         var handler = new RecordingHandler(1) { Fail = true };
@@ -188,24 +197,15 @@ public class TracingFixture
         return serviceProvider;
     }
 
-    private static async Task SaveAsync(IServiceProvider serviceProvider, Guid id, params string[] products)
-    {
-        await using var scope = serviceProvider.CreateAsyncScope();
-
-        var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
-        var stream = await eventStore.GetAsync(id);
-
-        foreach (var product in products)
-        {
-            stream.Add(new ItemAdded { Product = product, Quantity = 1, Cost = 1 });
-        }
-
-        await eventStore.SaveAsync(stream);
-    }
-
     private static async Task StopAsync(IServiceProvider serviceProvider)
     {
         await serviceProvider.GetRequiredService<IEventProcessor>().StopAsync();
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        _listener?.Dispose();
     }
 
     private class RecordingHandler(int expectedCount) : IEventHandler<ItemAdded>
@@ -216,8 +216,8 @@ public class TracingFixture
         private int _count;
 
         public ConcurrentQueue<string> CurrentSpanIds { get; } = new();
-        public ConcurrentQueue<List<EnvelopeHeader>> Headers { get; } = new();
         public bool Fail { get; init; }
+        public ConcurrentQueue<List<EnvelopeHeader>> Headers { get; } = new();
 
         public Task HandleAsync(IEventHandlerContext<ItemAdded> context, CancellationToken cancellationToken = default)
         {

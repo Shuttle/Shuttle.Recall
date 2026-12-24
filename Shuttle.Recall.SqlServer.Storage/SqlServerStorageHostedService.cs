@@ -1,29 +1,32 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Shuttle.Contract;
 using Shuttle.Reflection;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Shuttle.Recall.SqlServer.Storage;
 
 [SuppressMessage("Security", "EF1002:Risk of vulnerability to SQL injection", Justification = "Schema and table names are from trusted configuration sources")]
 public class SqlServerStorageHostedService(IOptions<RecallOptions> recallOptions, IOptions<SqlServerStorageOptions> sqlServerStorageOptions, IServiceScopeFactory serviceScopeFactory) : IHostedService
 {
+    internal const string IdKeyOutdatedMessage = "Database schema is outdated since it contains plain text keys.  Please hash the keys using the Shuttle.Recall.SqlServer.Storage.Database application with the --upgrade-id-keys argument.";
+
     private readonly RecallOptions _recallOptions = Guard.AgainstNull(Guard.AgainstNull(recallOptions).Value);
-    private readonly SqlServerStorageOptions _sqlServerStorageOptions = Guard.AgainstNull(Guard.AgainstNull(sqlServerStorageOptions).Value);
     private readonly IServiceScopeFactory _serviceScopeFactory = Guard.AgainstNull(serviceScopeFactory);
+    private readonly SqlServerStorageOptions _sqlServerStorageOptions = Guard.AgainstNull(Guard.AgainstNull(sqlServerStorageOptions).Value);
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        using var scope = _serviceScopeFactory.CreateScope();
+
         if (!_sqlServerStorageOptions.ConfigureDatabase)
         {
             await _recallOptions.Operation.InvokeAsync(new("[SqlServerStorageHostedService.ConfigureDatabase/Disabled]"), cancellationToken);
+            await VerifyIdKeySecretAsync(scope.ServiceProvider, cancellationToken);
             return;
         }
-
-        using var scope = _serviceScopeFactory.CreateScope();
 
         await using var dbContext = scope.ServiceProvider.GetRequiredService<SqlServerStorageDbContext>();
 
@@ -61,15 +64,19 @@ BEGIN TRY
         CREATE UNIQUE NONCLUSTERED INDEX [IX_EventType] ON [{_sqlServerStorageOptions.Schema}].[EventType] ([TypeName] ASC);
     END
 
-    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[{_sqlServerStorageOptions.Schema}].[IdKey]') AND type in (N'U'))
+    IF COL_LENGTH(N'[{_sqlServerStorageOptions.Schema}].[IdKey]', N'UniqueKey') IS NOT NULL
     BEGIN
-        CREATE TABLE [{_sqlServerStorageOptions.Schema}].[IdKey]
-        (
-            [UniqueKey] [nvarchar](450) NOT NULL,
-            [Id] [uniqueidentifier] NOT NULL,
-            CONSTRAINT [PK_IdKey] PRIMARY KEY CLUSTERED ([UniqueKey] ASC)
-        ) ON [PRIMARY];
+        BEGIN TRANSACTION;
+
+        IF EXISTS (SELECT NULL FROM [{_sqlServerStorageOptions.Schema}].[IdKey] WITH (TABLOCKX, HOLDLOCK))
+            THROW 50001, '{IdKeyOutdatedMessage}', 1;
+
+        DROP TABLE [{_sqlServerStorageOptions.Schema}].[IdKey];
+
+        COMMIT TRANSACTION;
     END
+
+    {GetIdKeyTablesSql(_sqlServerStorageOptions.Schema)}
 
     IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[{_sqlServerStorageOptions.Schema}].[PrimitiveEvent]') AND type in (N'U'))
     BEGIN
@@ -179,18 +186,21 @@ BEGIN TRY
 
 END TRY
 BEGIN CATCH
+    IF @@TRANCOUNT > 0
+        ROLLBACK TRANSACTION;
+
     EXEC sp_releaseapplock @Resource = '{typeof(SqlServerStorageHostedService).FullName}', @LockOwner = 'Session';
     THROW;
 END CATCH
 
 EXEC sp_releaseapplock @Resource = '{typeof(SqlServerStorageHostedService).FullName}', @LockOwner = 'Session';
-", cancellationToken: cancellationToken);
+", cancellationToken);
 
                 await _recallOptions.Operation.InvokeAsync(new($"[SqlServerStorageHostedService.ConfigureDatabase/Completed] : retry count = {retryCount}"), cancellationToken);
 
                 retry = false;
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
                 await _recallOptions.Operation.InvokeAsync(new($"[SqlServerStorageHostedService.ConfigureDatabase/Failed] : exception = {ex.AllMessages()}"), cancellationToken);
 
@@ -202,10 +212,49 @@ EXEC sp_releaseapplock @Resource = '{typeof(SqlServerStorageHostedService).FullN
                 }
             }
         }
+
+        await VerifyIdKeySecretAsync(scope.ServiceProvider, cancellationToken);
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
         return Task.CompletedTask;
+    }
+
+    internal static string GetIdKeyTablesSql(string schema)
+    {
+        return $@"
+    IF OBJECT_ID(N'[{schema}].[IdKey]', N'U') IS NULL
+    BEGIN
+        CREATE TABLE [{schema}].[IdKey]
+        (
+            [Hash] [binary](32) NOT NULL,
+            [Id] [uniqueidentifier] NOT NULL,
+            CONSTRAINT [PK_IdKey] PRIMARY KEY CLUSTERED ([Hash] ASC)
+        );
+    END
+
+    IF OBJECT_ID(N'[{schema}].[IdKeySecret]', N'U') IS NULL
+    BEGIN
+        CREATE TABLE [{schema}].[IdKeySecret]
+        (
+            [Id] [tinyint] NOT NULL,
+            [Fingerprint] [binary](32) NOT NULL,
+            CONSTRAINT [PK_IdKeySecret] PRIMARY KEY CLUSTERED ([Id] ASC),
+            CONSTRAINT [CK_IdKeySecret_Id] CHECK ([Id] = 1)
+        );
+    END
+";
+    }
+
+    private async Task VerifyIdKeySecretAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken)
+    {
+        // applications that do not use the `IIdKeyRepository` do not require a secret
+        if (string.IsNullOrWhiteSpace(_sqlServerStorageOptions.IdKeySecret))
+        {
+            return;
+        }
+
+        await serviceProvider.GetRequiredService<IIdKeySecretService>().VerifyAsync(cancellationToken);
     }
 }

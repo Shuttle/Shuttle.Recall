@@ -53,6 +53,7 @@ services
 | `ExerciseEventProcessingWithFailureAsync` | Behavior when a projection handler throws |
 | `ExerciseImmediateConsistencyAsync` | Immediate-consistency handling on `SaveAsync` |
 | `ExercisePrimitiveEventSequencerAsync` | `IPrimitiveEventSequencer` behavior |
+| `ExerciseRewriteAsync` | `IPrimitiveEventRepository.RewriteAsync` behavior |
 | `ExerciseStorageAsync` | Basic `IEventStore` save/retrieve/remove behavior |
 
 ### RecallFixtureOptions

@@ -17,12 +17,6 @@ public class EventType
         private readonly List<Guid> _ids = [];
         public string TypeNameMatch { get; private set; } = string.Empty;
 
-        public Specification WithTypeNameMatch(string typeNameMatch)
-        {
-            TypeNameMatch = Guard.AgainstEmpty(typeNameMatch);
-            return this;
-        }
-
         public Specification AddId(Guid id)
         {
             Guard.AgainstNull(id);
@@ -42,6 +36,12 @@ public class EventType
                 AddId(id);
             }
 
+            return this;
+        }
+
+        public Specification WithTypeNameMatch(string typeNameMatch)
+        {
+            TypeNameMatch = Guard.AgainstEmpty(typeNameMatch);
             return this;
         }
     }

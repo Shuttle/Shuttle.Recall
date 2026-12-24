@@ -7,8 +7,8 @@ namespace Shuttle.Recall;
 
 public class ProjectionProcessor(IEventProcessingMiddleware eventProcessingMiddleware, IProcessorContext processorContext, ILogger<ProjectionProcessor>? logger = null) : IProcessor
 {
-    private readonly IProcessorContext _processorContext = Guard.AgainstNull(processorContext);
     private readonly ILogger<ProjectionProcessor> _logger = logger ?? NullLogger<ProjectionProcessor>.Instance;
+    private readonly IProcessorContext _processorContext = Guard.AgainstNull(processorContext);
 
     public async ValueTask<bool> ExecuteAsync(CancellationToken cancellationToken = default)
     {

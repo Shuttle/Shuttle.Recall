@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <Description>Shuttle.Recall web API contracts.</Description>
-    <Version>24.1.0</Version>
+    <Version>25.0.0-rc.2</Version>
     <PackageTags>eventsourcing eventsource event-sourcing event-source eventstore event-store</PackageTags>
   </PropertyGroup>
 

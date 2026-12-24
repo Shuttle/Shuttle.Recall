@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Shuttle.Contract;
 
@@ -15,7 +14,7 @@ public class DatabaseMigrationService
         Guard.AgainstNull(sqlServerStorageOptions);
         Guard.AgainstNull(serviceScopeFactory);
 
-        _hostedService = new SqlServerStorageHostedService(recallOptions, sqlServerStorageOptions, serviceScopeFactory);
+        _hostedService = new(recallOptions, sqlServerStorageOptions, serviceScopeFactory);
     }
 
     public async Task ExecuteAsync(CancellationToken cancellationToken = default)

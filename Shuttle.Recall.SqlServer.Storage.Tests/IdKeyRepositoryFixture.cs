@@ -27,6 +27,7 @@ public class IdKeyRepositoryFixture
             {
                 options.ConnectionString = configuration.GetConnectionString("Recall") ?? throw new ApplicationException("A 'ConnectionString' with name 'Recall' is required which points to a Sql Server database.");
                 options.Schema = "recall_fixture";
+                options.IdKeySecret = "id-key-repository-fixture-secret-value";
             })
             .Services
             .BuildServiceProvider();
@@ -51,6 +52,9 @@ public class IdKeyRepositoryFixture
 
         Assert.That(ex, Is.Not.Null);
         Assert.That(ex!.Message, Does.Contain("Violation of PRIMARY KEY constraint"));
+
+        Assert.That(ex.Message, Does.Not.Contain(keyA), "The key may not be exposed.");
+        Assert.That(await repository.FindAsync($"{keyA.ToUpperInvariant()} "), Is.EqualTo(Id), "Case and trailing spaces should be ignored.");
 
         var id = await repository.FindAsync(keyA);
 

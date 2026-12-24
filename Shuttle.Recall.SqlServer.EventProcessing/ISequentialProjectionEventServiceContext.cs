@@ -1,6 +1,4 @@
-﻿using Shuttle.Recall.SqlServer.Storage;
-
-namespace Shuttle.Recall.SqlServer.EventProcessing;
+﻿namespace Shuttle.Recall.SqlServer.EventProcessing;
 
 public interface ISequentialProjectionEventServiceContext
 {

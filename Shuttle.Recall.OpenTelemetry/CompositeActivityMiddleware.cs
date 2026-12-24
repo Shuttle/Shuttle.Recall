@@ -5,7 +5,8 @@ using Shuttle.Middleware;
 namespace Shuttle.Recall.OpenTelemetry;
 
 /// <summary>
-///     Inserted as the first middleware of a Recall composite middleware (see `RecallBuilder.AddOpenTelemetry()`): wraps the
+///     Inserted as the first middleware of a Recall composite middleware (see `RecallBuilder.AddOpenTelemetry()`): wraps
+///     the
 ///     invocation of the rest of the chain in an `Activity` named after the composite middleware.  Since the activity is
 ///     started from within the chain (rather than from an event handler, whose changes to the ambient context do not flow
 ///     back to the caller), it is `Activity.Current` for every middleware that follows.  As a result, the trace context

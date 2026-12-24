@@ -1,6 +1,6 @@
 ﻿using System.Data;
-using Microsoft.Data.SqlClient;
 using System.Text.Json;
+using Microsoft.Data.SqlClient;
 using Serilog;
 using Shuttle.Contract;
 
@@ -8,11 +8,108 @@ namespace Shuttle.Recall.SqlServer.Storage.Database;
 
 public class UpgradePrimitiveEventService(ILogger logger, string connectionString, string schema, long fromSequenceNumber)
 {
+    private const int BatchSize = 1000;
     private readonly string _connectionString = Guard.AgainstEmpty(connectionString);
     private readonly string _schema = Guard.AgainstEmpty(schema);
-    private readonly string _schemaUpgrade = $"{Guard.AgainstEmpty(schema)}_upgrade" ;
+    private readonly string _schemaUpgrade = $"{Guard.AgainstEmpty(schema)}_upgrade";
 
-    private const int BatchSize = 1000;
+    private async Task CompletedDatabaseConfigurationAsync(SqlConnection connection, SqlTransaction transaction)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+
+        command.CommandText = $@"
+DECLARE @lock_result INT;
+DECLARE @MaxSequenceNumber BIGINT;
+DECLARE @MaxSequenceNumberBACKUP BIGINT;
+
+EXEC @lock_result = sp_getapplock @Resource = '{typeof(UpgradePrimitiveEventService).FullName}', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 15000;
+
+IF @lock_result < 0
+    THROW 50000, 'Failed to acquire schema lock', 1;
+
+BEGIN TRY
+    IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[{_schemaUpgrade}].[PrimitiveEvent]') AND type in (N'U')) AND
+        EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') AND type in (N'U'))
+    BEGIN
+        DROP TABLE [{_schema}].[PrimitiveEvent];
+        ALTER SCHEMA [{_schema}] TRANSFER [{_schemaUpgrade}].[PrimitiveEvent];
+        DROP SCHEMA [{_schemaUpgrade}]
+    END
+
+    IF NOT EXISTS (
+        SELECT * FROM sys.default_constraints 
+        WHERE parent_object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') 
+        AND name = N'DF_PrimitiveEvent_RecordedAt'
+    )
+    BEGIN
+        ALTER TABLE [{_schema}].[PrimitiveEvent]
+            ADD CONSTRAINT [DF_PrimitiveEvent_RecordedAt] DEFAULT (SYSUTCDATETIME()) FOR [RecordedAt];
+    END
+
+    IF NOT EXISTS (
+        SELECT * FROM sys.foreign_keys 
+        WHERE parent_object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') 
+        AND name = N'FK_PrimitiveEvent_EventType_EventTypeId'
+    )
+    BEGIN
+        ALTER TABLE [{_schema}].[PrimitiveEvent] 
+            WITH CHECK ADD CONSTRAINT [FK_PrimitiveEvent_EventType_EventTypeId] 
+            FOREIGN KEY([EventTypeId]) REFERENCES [{_schema}].[EventType] ([Id]) ON DELETE CASCADE;
+    END
+
+    IF EXISTS (
+        SELECT * FROM sys.foreign_keys 
+        WHERE parent_object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') 
+        AND name = N'FK_PrimitiveEvent_EventType_EventTypeId'
+    )
+    BEGIN
+        ALTER TABLE [{_schema}].[PrimitiveEvent] 
+            CHECK CONSTRAINT [FK_PrimitiveEvent_EventType_EventTypeId];
+    END
+
+    IF NOT EXISTS (
+        SELECT * FROM sys.indexes 
+        WHERE object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') 
+        AND name = N'IX_PrimitiveEvent_EventTypeId'
+    )
+    BEGIN
+        CREATE NONCLUSTERED INDEX [IX_PrimitiveEvent_EventTypeId] 
+            ON [{_schema}].[PrimitiveEvent] ([EventTypeId] ASC);
+    END
+
+    IF NOT EXISTS (
+        SELECT * FROM sys.indexes 
+        WHERE object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') 
+        AND name = N'IX_PrimitiveEvent_SequenceNumber'
+    )
+    BEGIN
+        CREATE UNIQUE NONCLUSTERED INDEX [IX_PrimitiveEvent_SequenceNumber] 
+            ON [{_schema}].[PrimitiveEvent] ([SequenceNumber] ASC, [RecordedAt] ASC)
+            WHERE [SequenceNumber] IS NOT NULL;
+    END
+
+    IF NOT EXISTS (
+        SELECT * FROM sys.indexes 
+        WHERE object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') 
+        AND name = N'IX_PrimitiveEvent_NullSequence_DateRegistered_Version'
+    )
+    BEGIN
+        CREATE NONCLUSTERED INDEX [IX_PrimitiveEvent_NullSequence_DateRegistered_Version] 
+            ON [{_schema}].[PrimitiveEvent] ([RecordedAt] ASC, [Version] ASC)
+            WHERE [SequenceNumber] IS NULL;
+    END
+END TRY
+BEGIN CATCH
+    EXEC sp_releaseapplock @Resource = '{typeof(UpgradePrimitiveEventService).FullName}', @LockOwner = 'Session';
+    THROW;
+END CATCH
+
+EXEC sp_releaseapplock @Resource = '{typeof(UpgradePrimitiveEventService).FullName}', @LockOwner = 'Session';
+";
+
+        await command.ExecuteNonQueryAsync();
+    }
 
     public async Task ExecuteAsync()
     {
@@ -128,104 +225,6 @@ ELSE
                 throw;
             }
         }
-    }
-
-    private async Task CompletedDatabaseConfigurationAsync(SqlConnection connection, SqlTransaction transaction)
-    {
-        var command = connection.CreateCommand();
-        command.Transaction = transaction;
-
-        command.CommandText = $@"
-DECLARE @lock_result INT;
-DECLARE @MaxSequenceNumber BIGINT;
-DECLARE @MaxSequenceNumberBACKUP BIGINT;
-
-EXEC @lock_result = sp_getapplock @Resource = '{typeof(UpgradePrimitiveEventService).FullName}', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 15000;
-
-IF @lock_result < 0
-    THROW 50000, 'Failed to acquire schema lock', 1;
-
-BEGIN TRY
-    IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[{_schemaUpgrade}].[PrimitiveEvent]') AND type in (N'U')) AND
-        EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') AND type in (N'U'))
-    BEGIN
-        DROP TABLE [{_schema}].[PrimitiveEvent];
-        ALTER SCHEMA [{_schema}] TRANSFER [{_schemaUpgrade}].[PrimitiveEvent];
-        DROP SCHEMA [{_schemaUpgrade}]
-    END
-
-    IF NOT EXISTS (
-        SELECT * FROM sys.default_constraints 
-        WHERE parent_object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') 
-        AND name = N'DF_PrimitiveEvent_RecordedAt'
-    )
-    BEGIN
-        ALTER TABLE [{_schema}].[PrimitiveEvent]
-            ADD CONSTRAINT [DF_PrimitiveEvent_RecordedAt] DEFAULT (SYSUTCDATETIME()) FOR [RecordedAt];
-    END
-
-    IF NOT EXISTS (
-        SELECT * FROM sys.foreign_keys 
-        WHERE parent_object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') 
-        AND name = N'FK_PrimitiveEvent_EventType_EventTypeId'
-    )
-    BEGIN
-        ALTER TABLE [{_schema}].[PrimitiveEvent] 
-            WITH CHECK ADD CONSTRAINT [FK_PrimitiveEvent_EventType_EventTypeId] 
-            FOREIGN KEY([EventTypeId]) REFERENCES [{_schema}].[EventType] ([Id]) ON DELETE CASCADE;
-    END
-
-    IF EXISTS (
-        SELECT * FROM sys.foreign_keys 
-        WHERE parent_object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') 
-        AND name = N'FK_PrimitiveEvent_EventType_EventTypeId'
-    )
-    BEGIN
-        ALTER TABLE [{_schema}].[PrimitiveEvent] 
-            CHECK CONSTRAINT [FK_PrimitiveEvent_EventType_EventTypeId];
-    END
-
-    IF NOT EXISTS (
-        SELECT * FROM sys.indexes 
-        WHERE object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') 
-        AND name = N'IX_PrimitiveEvent_EventTypeId'
-    )
-    BEGIN
-        CREATE NONCLUSTERED INDEX [IX_PrimitiveEvent_EventTypeId] 
-            ON [{_schema}].[PrimitiveEvent] ([EventTypeId] ASC);
-    END
-
-    IF NOT EXISTS (
-        SELECT * FROM sys.indexes 
-        WHERE object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') 
-        AND name = N'IX_PrimitiveEvent_SequenceNumber'
-    )
-    BEGIN
-        CREATE UNIQUE NONCLUSTERED INDEX [IX_PrimitiveEvent_SequenceNumber] 
-            ON [{_schema}].[PrimitiveEvent] ([SequenceNumber] ASC, [RecordedAt] ASC)
-            WHERE [SequenceNumber] IS NOT NULL;
-    END
-
-    IF NOT EXISTS (
-        SELECT * FROM sys.indexes 
-        WHERE object_id = OBJECT_ID(N'[{_schema}].[PrimitiveEvent]') 
-        AND name = N'IX_PrimitiveEvent_NullSequence_DateRegistered_Version'
-    )
-    BEGIN
-        CREATE NONCLUSTERED INDEX [IX_PrimitiveEvent_NullSequence_DateRegistered_Version] 
-            ON [{_schema}].[PrimitiveEvent] ([RecordedAt] ASC, [Version] ASC)
-            WHERE [SequenceNumber] IS NULL;
-    END
-END TRY
-BEGIN CATCH
-    EXEC sp_releaseapplock @Resource = '{typeof(UpgradePrimitiveEventService).FullName}', @LockOwner = 'Session';
-    THROW;
-END CATCH
-
-EXEC sp_releaseapplock @Resource = '{typeof(UpgradePrimitiveEventService).FullName}', @LockOwner = 'Session';
-";
-
-        await command.ExecuteNonQueryAsync();
     }
 
     private async Task InitialDatabaseConfigurationAsync(SqlConnection connection)
