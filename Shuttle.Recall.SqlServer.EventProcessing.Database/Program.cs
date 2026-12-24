@@ -16,13 +16,16 @@ internal class Program
             .Add(new ArgumentDefinition("schema", "s").WithDescription("The schema that contains the tables."))
             .Add(new ArgumentDefinition("help", "h", "?"));
 
+        // The window width is not available when the output is redirected.
+        var consoleWidth = Console.IsOutputRedirected ? 120 : Console.WindowWidth;
+
         if (args.Contains("help"))
         {
             Console.WriteLine();
             Console.WriteLine(@$"Usage: {Path.GetFileName(Environment.ProcessPath)} [options]");
             Console.WriteLine();
             Console.WriteLine(@"Options:");
-            Console.WriteLine(args.GetDefinitionText(Console.WindowWidth));
+            Console.WriteLine(args.GetDefinitionText(consoleWidth));
 
             return;
         }
@@ -33,7 +36,7 @@ internal class Program
             Console.WriteLine(@$"Usage: {Path.GetFileName(Environment.ProcessPath)} [options]");
             Console.WriteLine();
             Console.WriteLine(@"Options (required):");
-            Console.WriteLine(args.GetDefinitionText(Console.WindowWidth, true));
+            Console.WriteLine(args.GetDefinitionText(consoleWidth, true));
 
             return;
         }
