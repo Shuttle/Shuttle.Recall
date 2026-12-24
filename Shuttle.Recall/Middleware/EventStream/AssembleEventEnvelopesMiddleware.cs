@@ -19,7 +19,7 @@ public class AssembleEventEnvelopesMiddleware(IAssembleEventEnvelopeMiddleware a
 
         foreach (var appendedEvent in state.EventStream.GetEvents())
         {
-            var assembleEventEnvelopeState = new AssembleEventEnvelopeState(appendedEvent, state.EventStreamBuilder);
+            var assembleEventEnvelopeState = new AssembleEventEnvelopeState(state.EventStream.Id, appendedEvent, state.EventStreamBuilder);
 
             await assembleEventEnvelopeMiddleware.InvokeAsync(assembleEventEnvelopeState, cancellationToken).ConfigureAwait(false);
 
