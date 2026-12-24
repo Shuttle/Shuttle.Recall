@@ -1,10 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Shuttle.Contract;
 using Shuttle.Reflection;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Shuttle.Recall.SqlServer.Storage;
 
@@ -12,8 +12,8 @@ namespace Shuttle.Recall.SqlServer.Storage;
 public class SqlServerStorageHostedService(IOptions<RecallOptions> recallOptions, IOptions<SqlServerStorageOptions> sqlServerStorageOptions, IServiceScopeFactory serviceScopeFactory) : IHostedService
 {
     private readonly RecallOptions _recallOptions = Guard.AgainstNull(Guard.AgainstNull(recallOptions).Value);
-    private readonly SqlServerStorageOptions _sqlServerStorageOptions = Guard.AgainstNull(Guard.AgainstNull(sqlServerStorageOptions).Value);
     private readonly IServiceScopeFactory _serviceScopeFactory = Guard.AgainstNull(serviceScopeFactory);
+    private readonly SqlServerStorageOptions _sqlServerStorageOptions = Guard.AgainstNull(Guard.AgainstNull(sqlServerStorageOptions).Value);
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -184,13 +184,13 @@ BEGIN CATCH
 END CATCH
 
 EXEC sp_releaseapplock @Resource = '{typeof(SqlServerStorageHostedService).FullName}', @LockOwner = 'Session';
-", cancellationToken: cancellationToken);
+", cancellationToken);
 
                 await _recallOptions.Operation.InvokeAsync(new($"[SqlServerStorageHostedService.ConfigureDatabase/Completed] : retry count = {retryCount}"), cancellationToken);
 
                 retry = false;
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
                 await _recallOptions.Operation.InvokeAsync(new($"[SqlServerStorageHostedService.ConfigureDatabase/Failed] : exception = {ex.AllMessages()}"), cancellationToken);
 

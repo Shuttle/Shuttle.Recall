@@ -108,6 +108,38 @@ AND
         );
     }
 
+    public async Task RewriteAsync(IEnumerable<PrimitiveEvent> primitiveEvents, CancellationToken cancellationToken = default)
+    {
+        foreach (var primitiveEvent in primitiveEvents)
+        {
+            var rowsAffected = await dbContext.Database.ExecuteSqlRawAsync(@$"
+UPDATE 
+    [{schemaAccessor.Schema}].[PrimitiveEvent]
+SET
+    EventEnvelope = @EventEnvelope
+WHERE
+    Id = @Id
+AND
+    [Version] = @Version
+AND
+    EventId = @EventId
+",
+                [
+                    new SqlParameter("@Id", primitiveEvent.Id),
+                    new SqlParameter("@Version", primitiveEvent.Version),
+                    new SqlParameter("@EventId", primitiveEvent.EventId),
+                    new SqlParameter("@EventEnvelope", primitiveEvent.EventEnvelope)
+                ],
+                cancellationToken
+            );
+
+            if (rowsAffected == 0)
+            {
+                throw new InvalidOperationException(string.Format(Recall.Resources.PrimitiveEventRewriteException, primitiveEvent.Id, primitiveEvent.Version, primitiveEvent.EventId));
+            }
+        }
+    }
+
     public async Task SaveAsync(IEnumerable<PrimitiveEvent> primitiveEvents, CancellationToken cancellationToken = default)
     {
         foreach (var primitiveEvent in primitiveEvents)

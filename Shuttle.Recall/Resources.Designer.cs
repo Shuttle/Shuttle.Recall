@@ -304,6 +304,15 @@ namespace Shuttle.Recall {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Could not rewrite the primitive event with id &apos;{0}&apos;, version &apos;{1}&apos;, and event id &apos;{2}&apos; since it does not exist..
+        /// </summary>
+        public static string PrimitiveEventRewriteException {
+            get {
+                return ResourceManager.GetString("PrimitiveEventRewriteException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Compression algorithm &apos;{0}&apos; has not been registered..
         /// </summary>
         public static string MissingCompressionAlgorithmException {

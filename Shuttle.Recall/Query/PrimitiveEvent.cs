@@ -1,17 +1,16 @@
-﻿using Microsoft.Extensions.Logging;
-using Shuttle.Contract;
+﻿using Shuttle.Contract;
 
 namespace Shuttle.Recall.Query;
 
 public class PrimitiveEvent
 {
-    public Guid? CorrelationId { get; set;}
-    public DateTimeOffset RecordedAt { get; set;}
+    public Guid? CorrelationId { get; set; }
     public byte[] EventEnvelope { get; set; } = [];
-    public Guid EventId { get; set;}
+    public Guid EventId { get; set; }
     public string EventType { get; set; } = string.Empty;
-    public Guid Id { get; set;}
-    public long? SequenceNumber { get; set;}
+    public Guid Id { get; set; }
+    public DateTimeOffset RecordedAt { get; set; }
+    public long? SequenceNumber { get; set; }
     public int Version { get; set; }
 
     public Recall.PrimitiveEvent ToActual()
@@ -29,15 +28,15 @@ public class PrimitiveEvent
         public IEnumerable<string> EventTypes => _eventTypes.AsReadOnly();
         public bool HasEventTypes => _eventTypes.Any();
         public bool HasIds => _ids.Any();
-        public bool HasVersions => _versions.Any();
         public bool HasSequenceNumbers => _sequenceNumbers.Any();
+        public bool HasVersions => _versions.Any();
 
         public IEnumerable<Guid> Ids => _ids.AsReadOnly();
-        public IEnumerable<int> Versions => _versions.AsReadOnly();
         public int MaximumRows { get; private set; }
         public long SequenceNumberEnd { get; private set; }
-        public IEnumerable<long> SequenceNumbers => _sequenceNumbers;
         public long SequenceNumberStart { get; private set; }
+        public IEnumerable<long> SequenceNumbers => _sequenceNumbers;
+        public IEnumerable<int> Versions => _versions.AsReadOnly();
 
         public Specification AddEventType<T>()
         {
@@ -95,26 +94,6 @@ public class PrimitiveEvent
             return this;
         }
 
-        public Specification AddVersion(int version)
-        {
-            if (!_versions.Contains(version))
-            {
-                _versions.Add(version);
-            }
-
-            return this;
-        }
-
-        public Specification AddVersions(IEnumerable<int> versions)
-        {
-            foreach (var version in versions)
-            {
-                AddVersion(version);
-            }
-
-            return this;
-        }
-
         public Specification AddSequenceNumber(long sequenceNumber)
         {
             if (!_sequenceNumbers.Contains(sequenceNumber))
@@ -135,6 +114,26 @@ public class PrimitiveEvent
             return this;
         }
 
+        public Specification AddVersion(int version)
+        {
+            if (!_versions.Contains(version))
+            {
+                _versions.Add(version);
+            }
+
+            return this;
+        }
+
+        public Specification AddVersions(IEnumerable<int> versions)
+        {
+            foreach (var version in versions)
+            {
+                AddVersion(version);
+            }
+
+            return this;
+        }
+
         public Specification WithMaximumRows(int maximumRows)
         {
             MaximumRows = maximumRows;
@@ -149,16 +148,16 @@ public class PrimitiveEvent
             return this;
         }
 
-        public Specification WithSequenceNumbers(IEnumerable<long> sequenceNumbers)
+        public Specification WithSequenceNumberStart(long sequenceNumberStart)
         {
-            _sequenceNumbers = [.. sequenceNumbers];
+            SequenceNumberStart = sequenceNumberStart;
 
             return this;
         }
 
-        public Specification WithSequenceNumberStart(long sequenceNumberStart)
+        public Specification WithSequenceNumbers(IEnumerable<long> sequenceNumbers)
         {
-            SequenceNumberStart = sequenceNumberStart;
+            _sequenceNumbers = [.. sequenceNumbers];
 
             return this;
         }

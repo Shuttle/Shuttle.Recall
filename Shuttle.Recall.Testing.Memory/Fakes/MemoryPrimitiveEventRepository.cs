@@ -16,11 +16,20 @@ public class MemoryPrimitiveEventRepository(IPrimitiveEventStore primitiveEventS
         }
     }
 
+    public async Task RewriteAsync(IEnumerable<PrimitiveEvent> primitiveEvents, CancellationToken cancellationToken = default)
+    {
+        foreach (var primitiveEvent in primitiveEvents)
+        {
+            // applied immediately: unlike `SaveAsync`, this does not take part in an ambient transaction
+            await _primitiveEventStore.RewriteAsync(primitiveEvent);
+        }
+    }
+
     public async Task SaveAsync(IEnumerable<PrimitiveEvent> primitiveEvents, CancellationToken cancellationToken = default)
     {
         var inTransactionScope = Transaction.Current != null;
 
-        var primitiveEventJournals = primitiveEvents.Select(item=>new PrimitiveEventJournal(item)).ToList();
+        var primitiveEventJournals = primitiveEvents.Select(item => new PrimitiveEventJournal(item)).ToList();
 
         foreach (var primitiveEventJournal in primitiveEventJournals)
         {

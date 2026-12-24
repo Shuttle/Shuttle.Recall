@@ -6,9 +6,9 @@ namespace Shuttle.Recall.Testing.Memory;
 public class PrimitiveEventStore : IPrimitiveEventStore
 {
     private static long _sequenceNumber = 1;
-    private readonly SemaphoreSlim _lock = new(1, 1);
-    
+
     public readonly Dictionary<Guid, List<PrimitiveEventJournal>> Store = new();
+    private readonly SemaphoreSlim _lock = new(1, 1);
 
     public async Task RemoveAggregateAsync(Guid id)
     {
@@ -113,6 +113,31 @@ public class PrimitiveEventStore : IPrimitiveEventStore
             }
 
             value.RemoveAll(item => item.PrimitiveEvent.Id == eventId);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    public async Task RewriteAsync(PrimitiveEvent primitiveEvent)
+    {
+        Guard.AgainstNull(primitiveEvent);
+
+        await _lock.WaitAsync();
+
+        try
+        {
+            var primitiveEventJournal = Store.TryGetValue(primitiveEvent.Id, out var value)
+                ? value.SingleOrDefault(item => item.PrimitiveEvent.Version == primitiveEvent.Version && item.PrimitiveEvent.EventId == primitiveEvent.EventId)
+                : null;
+
+            if (primitiveEventJournal == null)
+            {
+                throw new InvalidOperationException(string.Format(Resources.PrimitiveEventRewriteException, primitiveEvent.Id, primitiveEvent.Version, primitiveEvent.EventId));
+            }
+
+            primitiveEventJournal.Rewrite(primitiveEvent.EventEnvelope);
         }
         finally
         {

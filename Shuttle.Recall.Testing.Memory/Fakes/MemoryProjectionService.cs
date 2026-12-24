@@ -14,35 +14,14 @@ namespace Shuttle.Recall.Testing.Memory.Fakes;
 public class MemoryProjectionEventService(IOptions<RecallOptions> recallOptions, IPrimitiveEventStore primitiveEventStore, IEventProcessorConfiguration eventProcessorConfiguration, ILogger<MemoryProjectionEventService>? logger = null)
     : IProjectionEventService
 {
-    private readonly List<ProjectionExecutionContext> _projectionExecutionContexts = [];
     private readonly IEventProcessorConfiguration _eventProcessorConfiguration = Guard.AgainstNull(eventProcessorConfiguration);
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private readonly IPrimitiveEventStore _primitiveEventStore = Guard.AgainstNull(primitiveEventStore);
-    private readonly RecallOptions _recallOptions = Guard.AgainstNull(Guard.AgainstNull(recallOptions).Value);
     private readonly ILogger<MemoryProjectionEventService> _logger = logger ?? NullLogger<MemoryProjectionEventService>.Instance;
+    private readonly IPrimitiveEventStore _primitiveEventStore = Guard.AgainstNull(primitiveEventStore);
+    private readonly List<ProjectionExecutionContext> _projectionExecutionContexts = [];
+    private readonly RecallOptions _recallOptions = Guard.AgainstNull(Guard.AgainstNull(recallOptions).Value);
     private int[] _managedThreadIds = [];
     private int _roundRobinIndex;
-
-    public async Task RegisterProcessorThreadsAsync(IProcessorThreadPool processorThreadPool, CancellationToken cancellationToken = default)
-    {
-        Guard.AgainstNull(processorThreadPool);
-
-        await _lock.WaitAsync(cancellationToken);
-
-        try
-        {
-            foreach (var projectionConfiguration in _eventProcessorConfiguration.Projections)
-            {
-                _projectionExecutionContexts.Add(new(new(projectionConfiguration.Name, 0), _recallOptions.EventProcessing.ProjectionProcessorIdleDurations.Count > 0 ? _recallOptions.EventProcessing.ProjectionProcessorIdleDurations : EventProcessingOptions.DefaultProjectionProcessorIdleDurations));
-            }
-
-            _managedThreadIds = processorThreadPool.ProcessorThreads.Select(item => item.ManagedThreadId).ToArray();
-        }
-        finally
-        {
-            _lock.Release();
-        }
-    }
 
     public async Task<ProjectionEvent?> RetrieveAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default)
     {
@@ -129,7 +108,6 @@ public class MemoryProjectionEventService(IOptions<RecallOptions> recallOptions,
         {
             _lock.Release();
         }
-
     }
 
     public Task EventProcessingFailedAsync(IMiddlewareContext<EventProcessingState> context, Exception exception, CancellationToken cancellationToken = default)
@@ -198,13 +176,34 @@ public class MemoryProjectionEventService(IOptions<RecallOptions> recallOptions,
         }
     }
 
+    public async Task RegisterProcessorThreadsAsync(IProcessorThreadPool processorThreadPool, CancellationToken cancellationToken = default)
+    {
+        Guard.AgainstNull(processorThreadPool);
+
+        await _lock.WaitAsync(cancellationToken);
+
+        try
+        {
+            foreach (var projectionConfiguration in _eventProcessorConfiguration.Projections)
+            {
+                _projectionExecutionContexts.Add(new(new(projectionConfiguration.Name, 0), _recallOptions.EventProcessing.ProjectionProcessorIdleDurations.Count > 0 ? _recallOptions.EventProcessing.ProjectionProcessorIdleDurations : EventProcessingOptions.DefaultProjectionProcessorIdleDurations));
+            }
+
+            _managedThreadIds = processorThreadPool.ProcessorThreads.Select(item => item.ManagedThreadId).ToArray();
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
     private class ProjectionExecutionContext(Projection projection, IEnumerable<TimeSpan> backoffDurations)
     {
         private readonly TimeSpan[] _durations = Guard.AgainstEmpty(backoffDurations).ToArray();
 
         private readonly Dictionary<int, List<PrimitiveEvent>> _threadPrimitiveEvents = [];
-        private int _durationIndex;
         private DateTimeOffset _backoffTillDate = DateTimeOffset.MinValue;
+        private int _durationIndex;
 
         public bool IsEmpty => _threadPrimitiveEvents.Values.All(list => list.Count == 0);
         public SemaphoreSlim Lock { get; } = new(1, 1);
@@ -244,6 +243,11 @@ public class MemoryProjectionEventService(IOptions<RecallOptions> recallOptions,
             _backoffTillDate = DateTimeOffset.UtcNow.Add(_durations[_durationIndex++]);
         }
 
+        public bool IsBackingOff()
+        {
+            return _backoffTillDate > DateTimeOffset.UtcNow;
+        }
+
         public void RemovePrimitiveEvent(PrimitiveEvent primitiveEvent)
         {
             if (Lock.CurrentCount > 0)
@@ -278,11 +282,6 @@ public class MemoryProjectionEventService(IOptions<RecallOptions> recallOptions,
             }
 
             return primitiveEvents.OrderBy(item => item.SequenceNumber).FirstOrDefault();
-        }
-
-        public bool IsBackingOff()
-        {
-            return _backoffTillDate > DateTimeOffset.UtcNow;
         }
     }
 }

@@ -18,6 +18,10 @@
     <Project Path="Shuttle.Recall.Testing/Shuttle.Recall.Testing.csproj" />
     <Project Path="Shuttle.Recall.Testing.Memory/Shuttle.Recall.Testing.Memory.csproj" />
   </Folder>
+  <Folder Name="/Encryption/">
+    <Project Path="Shuttle.Recall.Encryption/Shuttle.Recall.Encryption.csproj" />
+    <Project Path="Shuttle.Recall.Encryption.Tests/Shuttle.Recall.Encryption.Tests.csproj" />
+  </Folder>
   <Folder Name="/OpenTelemetry/">
     <Project Path="Shuttle.Recall.OpenTelemetry/Shuttle.Recall.OpenTelemetry.csproj" />
     <Project Path="Shuttle.Recall.OpenTelemetry.Tests/Shuttle.Recall.OpenTelemetry.Tests.csproj" />

@@ -37,7 +37,7 @@ public class EventHandlerInvokerFixture
             {
                 builder.AddEventHandler(handler);
             });
-                
+
 
         var serviceProvider = services.BuildServiceProvider();
 

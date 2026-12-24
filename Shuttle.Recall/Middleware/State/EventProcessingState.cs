@@ -8,20 +8,21 @@ namespace Shuttle.Recall;
 public class EventProcessingState(int processorThreadManagedThreadId)
 {
     /// <summary>
+    ///     Set when the event handler deferred the event (see `Defer`).
+    /// </summary>
+    public DateTimeOffset? DeferredUntil { get; private set; }
+
+    public DomainEvent? DomainEvent { get; private set; }
+    public EventEnvelope? EventEnvelope { get; private set; }
+
+    public bool HasBeenDeferred => DeferredUntil.HasValue;
+
+    /// <summary>
     ///     The managed thread id of the processor thread that is processing the event.
     /// </summary>
     public int ProcessorThreadManagedThreadId { get; } = processorThreadManagedThreadId;
 
     public ProjectionEvent? ProjectionEvent { get; set; }
-    public EventEnvelope? EventEnvelope { get; private set; }
-    public DomainEvent? DomainEvent { get; private set; }
-
-    /// <summary>
-    ///     Set when the event handler deferred the event (see `Defer`).
-    /// </summary>
-    public DateTimeOffset? DeferredUntil { get; private set; }
-
-    public bool HasBeenDeferred => DeferredUntil.HasValue;
 
     /// <summary>
     ///     Whether a projection event has been retrieved.

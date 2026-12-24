@@ -1,16 +1,15 @@
-﻿using Microsoft.Extensions.Options;
-using Shuttle.Contract;
-using Shuttle.Recall.SqlServer.Storage;
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Transactions;
+using Microsoft.Extensions.Options;
+using Shuttle.Contract;
 
 namespace Shuttle.Recall.SqlServer.EventProcessing;
 
 public class SequentialProjectionEventServiceContext(IOptions<RecallOptions> recallOptions, IOptions<SqlServerEventProcessingOptions> sqlServerEventProcessingOptions) : ISequentialProjectionEventServiceContext
 {
+    private readonly PrimitiveEventCache _cache = new(sqlServerEventProcessingOptions.Value.MaximumCacheSize, sqlServerEventProcessingOptions.Value.CacheDuration);
     private readonly RecallOptions _recallOptions = Guard.AgainstNull(Guard.AgainstNull(recallOptions).Value);
     private readonly SqlServerEventProcessingOptions _sqlServerEventProcessingOptions = Guard.AgainstNull(Guard.AgainstNull(sqlServerEventProcessingOptions).Value);
-    private readonly PrimitiveEventCache _cache = new(maximumSize: sqlServerEventProcessingOptions.Value.MaximumCacheSize, cacheDuration: sqlServerEventProcessingOptions.Value.CacheDuration);
 
     public async ValueTask<PrimitiveEvent?> RetrievePrimitiveEventAsync(IPrimitiveEventQuery primitiveEventQuery, long sequenceNumber, CancellationToken cancellationToken = default)
     {
@@ -51,27 +50,10 @@ public class SequentialProjectionEventServiceContext(IOptions<RecallOptions> rec
     private class PrimitiveEventCache(int maximumSize, TimeSpan cacheDuration)
     {
         private readonly ConcurrentDictionary<long, CacheEntry> _cache = new();
-        private readonly Queue<long> _insertionOrder = new();
         private readonly Lock _evictionLock = new();
+        private readonly Queue<long> _insertionOrder = new();
 
         public int Count => _cache.Count;
-
-        public bool TryGet(long key, out PrimitiveEvent? value)
-        {
-            if (_cache.TryGetValue(key, out var entry))
-            {
-                if (DateTime.UtcNow - entry.Timestamp <= cacheDuration)
-                {
-                    value = entry.PrimitiveEvent;
-                    return true;
-                }
-
-                _cache.TryRemove(key, out _);
-            }
-
-            value = null;
-            return false;
-        }
 
         public void Add(long key, PrimitiveEvent primitiveEvent)
         {
@@ -113,6 +95,23 @@ public class SequentialProjectionEventServiceContext(IOptions<RecallOptions> rec
                     break;
                 }
             }
+        }
+
+        public bool TryGet(long key, out PrimitiveEvent? value)
+        {
+            if (_cache.TryGetValue(key, out var entry))
+            {
+                if (DateTime.UtcNow - entry.Timestamp <= cacheDuration)
+                {
+                    value = entry.PrimitiveEvent;
+                    return true;
+                }
+
+                _cache.TryRemove(key, out _);
+            }
+
+            value = null;
+            return false;
         }
 
         private record CacheEntry(PrimitiveEvent PrimitiveEvent, DateTime Timestamp);

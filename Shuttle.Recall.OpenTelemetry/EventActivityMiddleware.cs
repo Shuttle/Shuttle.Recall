@@ -7,10 +7,13 @@ namespace Shuttle.Recall.OpenTelemetry;
 public interface IEventActivityMiddleware : IMiddleware<EventProcessingState>;
 
 /// <summary>
-///     Processing side: inserted before the `IHandleEventMiddleware`.  When a projection event has been retrieved, the trace
-///     context that was stamped on its `EventEnvelope` when it was saved is extracted and a `Consumer` activity, named after
+///     Processing side: inserted before the `IHandleEventMiddleware`.  When a projection event has been retrieved, the
+///     trace
+///     context that was stamped on its `EventEnvelope` when it was saved is extracted and a `Consumer` activity, named
+///     after
 ///     the event type, is started for handling the event.  The activity is current for the projection's event handler, and
-///     everything after it (such as acknowledging the event), so that the handler's own spans and logs are part of the trace
+///     everything after it (such as acknowledging the event), so that the handler's own spans and logs are part of the
+///     trace
 ///     of the operation that saved the event.  No activity is started while the event processor is polling without work.
 /// </summary>
 public class EventActivityMiddleware : IEventActivityMiddleware

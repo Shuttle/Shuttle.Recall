@@ -1,6 +1,5 @@
-﻿using Microsoft.Data.SqlClient;
-using Shuttle.Contract;
-using System.Diagnostics.CodeAnalysis;
+﻿using System.Diagnostics.CodeAnalysis;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace Shuttle.Recall.SqlServer.Storage;

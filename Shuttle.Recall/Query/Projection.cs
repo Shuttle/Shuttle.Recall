@@ -4,11 +4,11 @@ namespace Shuttle.Recall.Query;
 
 public class Projection
 {
+    public DateTimeOffset? DeferredUntil { get; set; }
+    public int FailureCount { get; set; }
+    public string? FailureMessage { get; set; }
     public string Name { get; set; } = string.Empty;
     public long SequenceNumber { get; set; }
-    public int FailureCount { get; set; }
-    public DateTimeOffset? DeferredUntil { get; set; }
-    public string? FailureMessage { get; set; }
 
     public Recall.Projection ToActual()
     {
@@ -17,14 +17,14 @@ public class Projection
 
     public class Specification
     {
-        public string NameMatch { get; private set; } = string.Empty;
-        public int? FailureCountStart { get; set; }
-        public long? SequenceNumberStart { get; set; }
         public bool? Deferred { get; set; }
- 
-        public Specification WithNameMatch(string nameMatch)
+        public int? FailureCountStart { get; set; }
+        public string NameMatch { get; private set; } = string.Empty;
+        public long? SequenceNumberStart { get; set; }
+
+        public Specification WithDeferred(bool deferred)
         {
-            NameMatch = Guard.AgainstEmpty(nameMatch);
+            Deferred = deferred;
             return this;
         }
 
@@ -34,15 +34,15 @@ public class Projection
             return this;
         }
 
-        public Specification WithSequenceNumberStart(long sequenceNumberStart)
+        public Specification WithNameMatch(string nameMatch)
         {
-            SequenceNumberStart = sequenceNumberStart;
+            NameMatch = Guard.AgainstEmpty(nameMatch);
             return this;
         }
 
-        public Specification WithDeferred(bool deferred)
+        public Specification WithSequenceNumberStart(long sequenceNumberStart)
         {
-            Deferred = deferred;
+            SequenceNumberStart = sequenceNumberStart;
             return this;
         }
     }

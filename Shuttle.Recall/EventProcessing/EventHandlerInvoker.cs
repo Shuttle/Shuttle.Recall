@@ -10,13 +10,13 @@ namespace Shuttle.Recall;
 public class EventHandlerInvoker(IOptions<RecallOptions> recallOptions, IEventProcessorConfiguration eventProcessorConfiguration, ILogger<EventHandlerInvoker>? logger = null)
     : IEventHandlerInvoker
 {
-    private readonly RecallOptions _recallOptions = Guard.AgainstNull(Guard.AgainstNull(recallOptions).Value);
     private static readonly Type EventHandlerType = typeof(IEventHandler<>);
-    private readonly Dictionary<Type, HandlerContextConstructorInvoker> _handlerContextConstructorInvokers = new();
     private readonly IEventProcessorConfiguration _eventProcessorConfiguration = Guard.AgainstNull(eventProcessorConfiguration);
-    private readonly ILogger<EventHandlerInvoker> _logger = logger ?? NullLogger<EventHandlerInvoker>.Instance;
+    private readonly Dictionary<Type, HandlerContextConstructorInvoker> _handlerContextConstructorInvokers = new();
     private readonly SemaphoreSlim _lock = new(1, 1);
+    private readonly ILogger<EventHandlerInvoker> _logger = logger ?? NullLogger<EventHandlerInvoker>.Instance;
     private readonly Dictionary<Type, ProcessEventMethodInvoker> _processEventMethodInvokers = new();
+    private readonly RecallOptions _recallOptions = Guard.AgainstNull(Guard.AgainstNull(recallOptions).Value);
 
     public async ValueTask<bool> InvokeAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default)
     {

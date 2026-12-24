@@ -36,8 +36,8 @@ public class ProjectionBuilder(IServiceCollection services, IEventProcessorConfi
             typesAddedCount++;
         }
 
-        return typesAddedCount == 0 
-            ? throw new EventProcessingException(string.Format(Resources.InvalidEventHandlerTypeExpection, type.FullName ?? type.Name)) 
+        return typesAddedCount == 0
+            ? throw new EventProcessingException(string.Format(Resources.InvalidEventHandlerTypeExpection, type.FullName ?? type.Name))
             : this;
     }
 
@@ -65,8 +65,8 @@ public class ProjectionBuilder(IServiceCollection services, IEventProcessorConfi
             typesAddedCount++;
         }
 
-        return typesAddedCount == 0 
-            ? throw new EventProcessingException(string.Format(Resources.InvalidEventHandlerTypeExpection, type.FullName ?? type.Name)) 
+        return typesAddedCount == 0
+            ? throw new EventProcessingException(string.Format(Resources.InvalidEventHandlerTypeExpection, type.FullName ?? type.Name))
             : this;
     }
 

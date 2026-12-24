@@ -38,7 +38,7 @@ public class MemoryFixture : RecallFixture
     }
 
     [Test]
-    public async Task Should_be_able_to_exercise_immediate_consistency_async()
+    public async Task Should_be_able_to_exercise_event_processing_with_deferred_handling_async()
     {
         var services = new ServiceCollection()
             .AddSingleton<IPrimitiveEventStore>(new PrimitiveEventStore())
@@ -48,8 +48,7 @@ public class MemoryFixture : RecallFixture
             .AddSingleton<MemoryProjectionEventService>()
             .AddSingleton<IProjectionEventService>(sp => sp.GetRequiredService<MemoryProjectionEventService>());
 
-        await ExerciseImmediateConsistencyAsync(new RecallFixtureOptions(services)
-            .WithEventProcessingHandlerTimeout(TimeSpan.FromSeconds(5)));
+        await ExerciseEventProcessingWithDeferredHandlingAsync(new(services));
     }
 
     [Test]
@@ -81,20 +80,6 @@ public class MemoryFixture : RecallFixture
     }
 
     [Test]
-    public async Task Should_be_able_to_exercise_event_processing_with_deferred_handling_async()
-    {
-        var services = new ServiceCollection()
-            .AddSingleton<IPrimitiveEventStore>(new PrimitiveEventStore())
-            .AddSingleton<IPrimitiveEventRepository, MemoryPrimitiveEventRepository>()
-            .AddSingleton<IRegisterProcessorThreadsMiddleware, RegisterProcessorThreadsMiddleware>()
-            .ConfigureMiddleware<EventProcessorStartupMiddleware>(definition => definition.InsertAfter<IStartThreadPoolsMiddleware, IRegisterProcessorThreadsMiddleware>())
-            .AddSingleton<MemoryProjectionEventService>()
-            .AddSingleton<IProjectionEventService>(sp => sp.GetRequiredService<MemoryProjectionEventService>());
-
-        await ExerciseEventProcessingWithDeferredHandlingAsync(new(services));
-    }
-
-    [Test]
     public async Task Should_be_able_to_exercise_event_store_async()
     {
         var services = new ServiceCollection()
@@ -104,6 +89,33 @@ public class MemoryFixture : RecallFixture
             .Services;
 
         await ExerciseStorageAsync(new(services));
+    }
+
+    [Test]
+    public async Task Should_be_able_to_exercise_immediate_consistency_async()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IPrimitiveEventStore>(new PrimitiveEventStore())
+            .AddSingleton<IPrimitiveEventRepository, MemoryPrimitiveEventRepository>()
+            .AddSingleton<IRegisterProcessorThreadsMiddleware, RegisterProcessorThreadsMiddleware>()
+            .ConfigureMiddleware<EventProcessorStartupMiddleware>(definition => definition.InsertAfter<IStartThreadPoolsMiddleware, IRegisterProcessorThreadsMiddleware>())
+            .AddSingleton<MemoryProjectionEventService>()
+            .AddSingleton<IProjectionEventService>(sp => sp.GetRequiredService<MemoryProjectionEventService>());
+
+        await ExerciseImmediateConsistencyAsync(new RecallFixtureOptions(services)
+            .WithEventProcessingHandlerTimeout(TimeSpan.FromSeconds(5)));
+    }
+
+    [Test]
+    public async Task Should_be_able_to_exercise_rewrite_async()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IPrimitiveEventStore>(new PrimitiveEventStore())
+            .AddSingleton<IPrimitiveEventRepository, MemoryPrimitiveEventRepository>()
+            .AddRecall()
+            .Services;
+
+        await ExerciseRewriteAsync(new(services));
     }
 
     [Test]

@@ -16,18 +16,6 @@ public class OrderProcess(Guid id)
 
     public OrderProcessStatus Status { get; private set; }
 
-    public StatusChanged Cancel()
-    {
-        var result = new StatusChanged
-        {
-            Status = OrderProcessStatus.Cancelled
-        };
-
-        On(result);
-
-        return result;
-    }
-
     public bool CanChangeStatusTo(OrderProcessStatus status)
     {
         switch (status)
@@ -51,6 +39,18 @@ public class OrderProcess(Guid id)
         }
 
         return true;
+    }
+
+    public StatusChanged Cancel()
+    {
+        var result = new StatusChanged
+        {
+            Status = OrderProcessStatus.Cancelled
+        };
+
+        On(result);
+
+        return result;
     }
 
     public StatusChanged Fulfill()

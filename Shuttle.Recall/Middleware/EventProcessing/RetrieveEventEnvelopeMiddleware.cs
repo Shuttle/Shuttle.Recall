@@ -6,7 +6,8 @@ namespace Shuttle.Recall;
 public interface IRetrieveEventEnvelopeMiddleware : IMiddleware<EventProcessingState>;
 
 /// <summary>
-///     Deserializes the `EventEnvelope`, and its domain event, of the projection event, using the `GetEventEnvelopeMiddleware`.
+///     Deserializes the `EventEnvelope`, and its domain event, of the projection event, using the
+///     `GetEventEnvelopeMiddleware`.
 /// </summary>
 public class RetrieveEventEnvelopeMiddleware(IGetEventEnvelopeMiddleware getEventEnvelopeMiddleware) : IRetrieveEventEnvelopeMiddleware
 {

@@ -1,5 +1,4 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NUnit.Framework;
@@ -7,6 +6,8 @@ using Shuttle.Contract;
 using Shuttle.Middleware;
 using Shuttle.Recall.Testing.Order;
 using Shuttle.Recall.Testing.OrderProcess;
+using Shuttle.Serialization;
+using Shuttle.Streams;
 
 namespace Shuttle.Recall.Testing;
 
@@ -779,6 +780,70 @@ public class RecallFixture
         }
 
         Assert.That(hasTimedOut || !done, Is.False, "Sequencing timed out.  Not all of the events have been sequenced.");
+    }
+
+    /// <summary>
+    ///     Rewrites the `EventEnvelope` of one of 3 `ItemAdded` events, after which only that event may have changed.
+    /// </summary>
+    public async Task ExerciseRewriteAsync(RecallFixtureOptions recallFixtureOptions)
+    {
+        var serviceProvider = Guard.AgainstNull(recallFixtureOptions).Services.BuildServiceProvider();
+
+        await (recallFixtureOptions.StartingAsync?.Invoke(serviceProvider) ?? Task.CompletedTask);
+
+        await serviceProvider.StartHostedServicesAsync().ConfigureAwait(false);
+
+        var eventStore = serviceProvider.GetRequiredService<IEventStore>();
+        var primitiveEventRepository = serviceProvider.GetRequiredService<IPrimitiveEventRepository>();
+        var serializer = serviceProvider.GetRequiredService<ISerializer>();
+
+        var order = new Order.Order(OrderAId);
+        var orderStream = await eventStore.GetAsync(OrderAId).ConfigureAwait(false);
+
+        orderStream.Add(order.AddItem("item-1", 1, 100));
+        orderStream.Add(order.AddItem("item-2", 2, 200));
+        orderStream.Add(order.AddItem("item-3", 3, 300));
+
+        await eventStore.SaveAsync(orderStream, builder => builder.AddHeader("key", "value")).ConfigureAwait(false);
+
+        var before = (await primitiveEventRepository.GetAsync(OrderAId)).ToList();
+        var original = before[1];
+
+        EventEnvelope eventEnvelope;
+
+        using (var stream = new MemoryStream(original.EventEnvelope))
+        {
+            eventEnvelope = (EventEnvelope)await serializer.DeserializeAsync(typeof(EventEnvelope), stream);
+        }
+
+        eventEnvelope.Event = await (await serializer.SerializeAsync(new ItemAdded { Product = "rewritten", Quantity = 2, Cost = 200 })).ToBytesAsync();
+
+        var bytes = await (await serializer.SerializeAsync(eventEnvelope)).ToBytesAsync();
+
+        await primitiveEventRepository.RewriteAsync([new(original.Id, original.EventId, original.Version, original.EventType, bytes, original.RecordedAt)]);
+
+        var after = (await primitiveEventRepository.GetAsync(OrderAId)).ToList();
+
+        Assert.That(after.Select(Metadata), Is.EqualTo(before.Select(Metadata)), "Only the event envelope may be changed by a rewrite.");
+        Assert.That(after[0].EventEnvelope, Is.EqualTo(before[0].EventEnvelope));
+        Assert.That(after[1].EventEnvelope, Is.EqualTo(bytes));
+        Assert.That(after[2].EventEnvelope, Is.EqualTo(before[2].EventEnvelope));
+
+        var products = (await eventStore.GetAsync(OrderAId)).GetEvents(EventStream.EventRegistrationType.Committed).Select(item => ((ItemAdded)item.Event).Product);
+
+        Assert.That(products, Is.EqualTo(new[] { "item-1", "rewritten", "item-3" }));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await primitiveEventRepository.RewriteAsync([new(original.Id, Guid.NewGuid(), original.Version, original.EventType, bytes, original.RecordedAt)]));
+
+        await eventStore.RemoveAsync(OrderAId).ConfigureAwait(false);
+
+        return;
+
+        // the sequence number is excluded since the event may be sequenced at any time
+        static object Metadata(PrimitiveEvent item)
+        {
+            return (item.Id, item.EventId, item.Version, item.EventType, item.RecordedAt, item.CorrelationId);
+        }
     }
 
     public async Task ExerciseStorageAsync(RecallFixtureOptions recallFixtureOptions)

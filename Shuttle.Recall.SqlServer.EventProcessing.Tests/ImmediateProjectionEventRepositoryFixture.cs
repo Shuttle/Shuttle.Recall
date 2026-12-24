@@ -11,8 +11,8 @@ namespace Shuttle.Recall.SqlServer.EventProcessing.Tests;
 
 public class ImmediateProjectionEventRepositoryFixture
 {
-    private static readonly Guid EventId = new("6E1C5B9B-6F0A-4B6E-9C8B-9A6F7E9F5A21");
     private const string ProjectionName = "immediate-projection-event-repository-fixture";
+    private static readonly Guid EventId = new("6E1C5B9B-6F0A-4B6E-9C8B-9A6F7E9F5A21");
 
     [Test]
     public async Task Should_be_able_to_track_immediate_projection_events_async()

@@ -11,8 +11,8 @@ namespace Shuttle.Recall.SqlServer.EventProcessing;
 public interface IImmediateProjectionEventRepository
 {
     Task<bool> ContainsAsync(string projectionName, Guid eventId, CancellationToken cancellationToken = default);
-    Task SaveAsync(string projectionName, Guid eventId, CancellationToken cancellationToken = default);
     Task RemoveAsync(string projectionName, Guid eventId, CancellationToken cancellationToken = default);
+    Task SaveAsync(string projectionName, Guid eventId, CancellationToken cancellationToken = default);
 }
 
 [SuppressMessage("Security", "EF1002:Risk of vulnerability to SQL injection", Justification = "Schema and table names are from trusted configuration sources")]

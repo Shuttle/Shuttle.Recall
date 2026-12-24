@@ -1,8 +1,8 @@
-﻿using Microsoft.Data.SqlClient;
+﻿using System.Data;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
-using System.Data;
 using Shuttle.Recall.SqlServer.Storage;
 
 namespace Shuttle.Recall.SqlServer.EventProcessing;
@@ -11,6 +11,60 @@ public class ProjectionQuery(IOptions<RecallOptions> recallOptions, ISqlServerSt
     : IProjectionQuery, IProjectionEligibilityQuery
 {
     private static readonly string ResourceName = typeof(ProjectionQuery).FullName ?? nameof(ProjectionQuery);
+
+    public async ValueTask<bool> HasEligibleProjectionAsync(CancellationToken cancellationToken = default)
+    {
+        var connection = dbContext.Database.GetDbConnection();
+
+        await using var command = connection.CreateCommand();
+
+        command.Transaction = dbContext.Database.CurrentTransaction?.GetDbTransaction();
+
+        command.CommandText = $@"
+IF EXISTS
+(
+    SELECT
+        NULL
+    FROM
+        [{schemaAccessor.Schema}].[Projection] p
+    WHERE
+        {(recallOptions.Value.EventProcessing.IncludedProjections.Count > 0
+                ? $"p.[Name] IN ({string.Join(',', recallOptions.Value.EventProcessing.IncludedProjections.Select(item => $"'{item}'"))}) AND"
+                : string.Empty
+            )}
+        {(recallOptions.Value.EventProcessing.ExcludedProjections.Count > 0
+                ? $"p.[Name] NOT IN ({string.Join(',', recallOptions.Value.EventProcessing.ExcludedProjections.Select(item => $"'{item}'"))}) AND"
+                : string.Empty
+            )}
+        (
+            p.[LockedAt] IS NULL
+            OR
+            p.[LockedAt] < @LockedAtTimeout
+        )
+        AND
+        (
+            p.[DeferredUntil] IS NULL
+            OR
+            p.[DeferredUntil] < @Now
+        )
+        AND
+        p.[SequenceNumber] < ISNULL((SELECT MAX(pe.[SequenceNumber]) FROM [{schemaAccessor.Schema}].[PrimitiveEvent] pe), 0)
+)
+    SELECT 1
+ELSE
+    SELECT 0
+";
+
+        command.Parameters.Add(new SqlParameter("@LockedAtTimeout", DateTimeOffset.UtcNow.Subtract(sqlServerEventProcessingOptions.Value.ProjectionLockTimeout)));
+        command.Parameters.Add(new SqlParameter("@Now", DateTimeOffset.UtcNow));
+
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        return (int)(await command.ExecuteScalarAsync(cancellationToken) ?? 0) == 1;
+    }
 
     public async ValueTask<Query.Projection> SearchAsync(Query.Projection.Specification specification, CancellationToken cancellationToken = default)
     {
@@ -94,7 +148,7 @@ ORDER BY
         await using var command = connection.CreateCommand();
 
         command.Transaction = dbContext.Database.CurrentTransaction?.GetDbTransaction();
-        
+
         command.CommandText = $@"
 EXEC sp_getapplock @Resource = '{ResourceName}', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 15000;
 
@@ -116,13 +170,13 @@ DECLARE @MaximumSequenceNumber BIGINT = ISNULL((SELECT MAX(pe.[SequenceNumber]) 
         [{schemaAccessor.Schema}].[Projection] p WITH (UPDLOCK, READPAST, ROWLOCK)
     WHERE
         {(recallOptions.Value.EventProcessing.IncludedProjections.Count > 0
-            ? $"p.[Name] IN ({string.Join(',', recallOptions.Value.EventProcessing.IncludedProjections.Select(item => $"'{item}'"))}) AND"
-            : string.Empty
-        )}
+                ? $"p.[Name] IN ({string.Join(',', recallOptions.Value.EventProcessing.IncludedProjections.Select(item => $"'{item}'"))}) AND"
+                : string.Empty
+            )}
         {(recallOptions.Value.EventProcessing.ExcludedProjections.Count > 0
-            ? $"p.[Name] NOT IN ({string.Join(',', recallOptions.Value.EventProcessing.ExcludedProjections.Select(item => $"'{item}'"))}) AND"
-            : string.Empty
-        )}
+                ? $"p.[Name] NOT IN ({string.Join(',', recallOptions.Value.EventProcessing.ExcludedProjections.Select(item => $"'{item}'"))}) AND"
+                : string.Empty
+            )}
         (
             p.[LockedAt] IS NULL
             OR
@@ -176,70 +230,17 @@ EXEC sp_releaseapplock @Resource = '{ResourceName}', @LockOwner = 'Session';
             return null;
         }
 
-        var result = new Query.Projection{
-            Name=reader.GetString(0),
-            SequenceNumber=reader.GetInt64(1),
-            FailureCount=reader.GetInt32(2),
-            FailureMessage=reader.IsDBNull(3) ? null : reader.GetString(3)
+        var result = new Query.Projection
+        {
+            Name = reader.GetString(0),
+            SequenceNumber = reader.GetInt64(1),
+            FailureCount = reader.GetInt32(2),
+            FailureMessage = reader.IsDBNull(3) ? null : reader.GetString(3)
         };
 
         await recallOptions.Value.Operation.InvokeAsync(new($"[ProjectionQuery.Get/Completed] : projection name = '{result.Name}' / sequence number = {result.SequenceNumber}"), cancellationToken);
 
         return result;
-    }
-
-    public async ValueTask<bool> HasEligibleProjectionAsync(CancellationToken cancellationToken = default)
-    {
-        var connection = dbContext.Database.GetDbConnection();
-
-        await using var command = connection.CreateCommand();
-
-        command.Transaction = dbContext.Database.CurrentTransaction?.GetDbTransaction();
-
-        command.CommandText = $@"
-IF EXISTS
-(
-    SELECT
-        NULL
-    FROM
-        [{schemaAccessor.Schema}].[Projection] p
-    WHERE
-        {(recallOptions.Value.EventProcessing.IncludedProjections.Count > 0
-            ? $"p.[Name] IN ({string.Join(',', recallOptions.Value.EventProcessing.IncludedProjections.Select(item => $"'{item}'"))}) AND"
-            : string.Empty
-        )}
-        {(recallOptions.Value.EventProcessing.ExcludedProjections.Count > 0
-            ? $"p.[Name] NOT IN ({string.Join(',', recallOptions.Value.EventProcessing.ExcludedProjections.Select(item => $"'{item}'"))}) AND"
-            : string.Empty
-        )}
-        (
-            p.[LockedAt] IS NULL
-            OR
-            p.[LockedAt] < @LockedAtTimeout
-        )
-        AND
-        (
-            p.[DeferredUntil] IS NULL
-            OR
-            p.[DeferredUntil] < @Now
-        )
-        AND
-        p.[SequenceNumber] < ISNULL((SELECT MAX(pe.[SequenceNumber]) FROM [{schemaAccessor.Schema}].[PrimitiveEvent] pe), 0)
-)
-    SELECT 1
-ELSE
-    SELECT 0
-";
-
-        command.Parameters.Add(new SqlParameter("@LockedAtTimeout", DateTimeOffset.UtcNow.Subtract(sqlServerEventProcessingOptions.Value.ProjectionLockTimeout)));
-        command.Parameters.Add(new SqlParameter("@Now", DateTimeOffset.UtcNow));
-
-        if (connection.State != ConnectionState.Open)
-        {
-            await connection.OpenAsync(cancellationToken);
-        }
-
-        return (int)(await command.ExecuteScalarAsync(cancellationToken) ?? 0) == 1;
     }
 
     public async ValueTask<bool> HasPendingProjectionsAsync(long sequenceNumber, CancellationToken cancellationToken = default)

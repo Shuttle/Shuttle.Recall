@@ -3,23 +3,23 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using Shuttle.Contract;
 using Shuttle.Middleware;
-using Shuttle.Reflection;
 using Shuttle.Recall.SqlServer.Storage;
+using Shuttle.Reflection;
 
 namespace Shuttle.Recall.SqlServer.EventProcessing;
 
 public class SequentialProjectionEventService(IOptions<RecallOptions> recallOptions, ISequentialProjectionEventServiceContext sequentialProjectionEventServiceContext, SqlServerStorageDbContext sqlServerStorageDbContext, SqlServerEventProcessingDbContext sqlServerEventProcessingDbContext, IProjectionRepository projectionRepository, IProjectionQuery projectionQuery, IProjectionEligibilityQuery projectionEligibilityQuery, IPrimitiveEventQuery primitiveEventQuery, IImmediateProjectionEventRepository immediateProjectionEventRepository)
     : IProjectionEventService
 {
-    private readonly RecallOptions _recallOptions = Guard.AgainstNull(Guard.AgainstNull(recallOptions).Value);
-    private readonly SqlServerStorageDbContext _sqlServerStorageDbContext = Guard.AgainstNull(sqlServerStorageDbContext);
-    private readonly SqlServerEventProcessingDbContext _sqlServerEventProcessingDbContext = Guard.AgainstNull(sqlServerEventProcessingDbContext);
     private readonly IImmediateProjectionEventRepository _immediateProjectionEventRepository = Guard.AgainstNull(immediateProjectionEventRepository);
     private readonly IPrimitiveEventQuery _primitiveEventQuery = Guard.AgainstNull(primitiveEventQuery);
-    private readonly IProjectionQuery _projectionQuery = Guard.AgainstNull(projectionQuery);
     private readonly IProjectionEligibilityQuery _projectionEligibilityQuery = Guard.AgainstNull(projectionEligibilityQuery);
+    private readonly IProjectionQuery _projectionQuery = Guard.AgainstNull(projectionQuery);
     private readonly IProjectionRepository _projectionRepository = Guard.AgainstNull(projectionRepository);
+    private readonly RecallOptions _recallOptions = Guard.AgainstNull(Guard.AgainstNull(recallOptions).Value);
     private readonly ISequentialProjectionEventServiceContext _sequentialProjectionEventServiceContext = Guard.AgainstNull(sequentialProjectionEventServiceContext);
+    private readonly SqlServerEventProcessingDbContext _sqlServerEventProcessingDbContext = Guard.AgainstNull(sqlServerEventProcessingDbContext);
+    private readonly SqlServerStorageDbContext _sqlServerStorageDbContext = Guard.AgainstNull(sqlServerStorageDbContext);
     private IDbContextTransaction? _transaction;
 
     public async Task AcknowledgeAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default)
@@ -91,19 +91,6 @@ public class SequentialProjectionEventService(IOptions<RecallOptions> recallOpti
         return new(new(projection.Name, projection.SequenceNumber, projection.FailureCount, failureMessage: projection.FailureMessage), primitiveEvent, alreadyHandled);
     }
 
-    private async Task RollbackTransactionAsync(CancellationToken cancellationToken)
-    {
-        if (_transaction == null)
-        {
-            return;
-        }
-
-        await _transaction.RollbackAsync(cancellationToken);
-        await _transaction.DisposeAsync();
-
-        _transaction = null;
-    }
-
     public async Task ProjectionEventHandledAsync(string projectionName, Guid eventId, CancellationToken cancellationToken = default)
     {
         await _immediateProjectionEventRepository.SaveAsync(projectionName, eventId, cancellationToken);
@@ -156,5 +143,18 @@ public class SequentialProjectionEventService(IOptions<RecallOptions> recallOpti
         var index = Math.Min(failureCount - 1, durations.Count - 1);
 
         return durations[Math.Max(index, 0)];
+    }
+
+    private async Task RollbackTransactionAsync(CancellationToken cancellationToken)
+    {
+        if (_transaction == null)
+        {
+            return;
+        }
+
+        await _transaction.RollbackAsync(cancellationToken);
+        await _transaction.DisposeAsync();
+
+        _transaction = null;
     }
 }

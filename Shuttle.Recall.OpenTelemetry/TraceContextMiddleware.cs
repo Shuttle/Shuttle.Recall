@@ -7,8 +7,10 @@ namespace Shuttle.Recall.OpenTelemetry;
 public interface ITraceContextMiddleware : IMiddleware<AssembleEventEnvelopeState>;
 
 /// <summary>
-///     Save side: inserted after the `ICreateEventEnvelopeMiddleware`.  The `EventEnvelope` of the event that is being saved
-///     now exists, so it is stamped with the trace context that is current (the `SaveEventStreamMiddleware` activity, which
+///     Save side: inserted after the `ICreateEventEnvelopeMiddleware`.  The `EventEnvelope` of the event that is being
+///     saved
+///     now exists, so it is stamped with the trace context that is current (the `SaveEventStreamMiddleware` activity,
+///     which
 ///     is itself a child of an ambient activity such as an ASP.NET Core request, if there is one).  A projection that
 ///     processes the event later on, in any process, continues the same trace.  The envelope receives its own copy of the
 ///     `EventStreamBuilder` headers, so that the builder's headers are left as they are.
