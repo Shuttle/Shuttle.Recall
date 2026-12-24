@@ -64,7 +64,7 @@ Each event is encrypted using a new data key (AES-256-GCM). The data key is encr
 
 Destroying the key only affects the events. An application also has to:
 
-1. Remove, or change, any `IIdKeyRepository` keys that contain personal data.
+1. Remove any `IIdKeyRepository` keys that are derived from personal data. Only a hash of each key is stored, but it still relates to a person.
 2. Save an event, e.g. `PersonalDataErased`, that projections handle by clearing the personal data that they have stored.
 3. Record the erasure outside of the event store, so that it can be applied again after restoring a backup.
 

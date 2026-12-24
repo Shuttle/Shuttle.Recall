@@ -29,6 +29,7 @@ services
 | `Schema` | `"dbo"` | Schema containing the event storage tables |
 | `ConfigureDatabase` | `true` | Whether to automatically create/verify the required database structures on startup |
 | `CommandTimeout` | `00:00:30` | Command timeout used for the underlying EF Core operations |
+| `IdKeySecret` | `""` | The secret used to hash keys; required only when the `IIdKeyRepository` is used (see [Hashing](#hashing)) |
 | `PrimitiveEventSequencerLimit` | `100` | Batch size used when sequencing newly-saved primitive events |
 
 These can be set directly as above, or bound from configuration yourself, e.g.:
@@ -63,7 +64,7 @@ services.Configure<SqlServerStorageOptions>(configuration.GetSection(SqlServerSt
 
 ## Database
 
-By default, the `SqlServerStorageHostedService` will automatically create the required database structures (`EventType`, `IdKey`, `PrimitiveEvent`) if `ConfigureDatabase` is set to `true` (which is the default). It also detects an outdated schema from an older version of this package and will throw on startup, directing you to upgrade via the console application below.
+By default, the `SqlServerStorageHostedService` will automatically create the required database structures (`EventType`, `IdKey`, `IdKeySecret`, `PrimitiveEvent`) if `ConfigureDatabase` is set to `true` (which is the default). It also detects an outdated schema from an older version of this package and will throw on startup, directing you to upgrade via the console application below.
 
 If you prefer to manage the database structure manually, or need to upgrade an existing database, you can use the provided `Shuttle.Recall.SqlServer.Storage.Database` console application:
 
@@ -76,6 +77,7 @@ Shuttle.Recall.SqlServer.Storage.Database --connection-string "connection-string
 | `--connection-string` | `-cs` | Required. The connection string to the database. |
 | `--schema` | `-s` | The schema that contains the `PrimitiveEvent` table. Defaults to `dbo`. |
 | `--upgrade` | `-u` | Upgrade an existing (older-version) database instead of configuring a new one. |
+| `--upgrade-id-keys` | `-uik` | Replace the plain text keys of a version prior to 25.0.0 with hashes (see [Upgrading](#upgrading-from-a-version-prior-to-2500)). |
 | `--from-sequence-number` | `-fsn` | Only relevant with `--upgrade`. Sequence number to start reading from. Defaults to `1`. |
 
 ## IIdKeyRepository
@@ -85,6 +87,45 @@ You are bound to run into situations where you have a business or other key that
 Since the keys used in the key store have to be unique, you should ensure that they contain enough information to be unique and have the intended meaning.
 
 A key could be something such as `[order-number]:ord-001/2016`, `[customer-onboarding]:id-number=0000005555089`, or `[system-name/profile]:672cda1c-c3ec-4f81-a577-e64f9f14e141`.
+
+### Hashing
+
+Keys may contain personal data, so only a hash (HMAC-SHA256) of each key is stored. This requires a secret of at least 32 characters, which is only necessary when the `IIdKeyRepository` is used:
+
+```c#
+services
+    .AddRecall()
+    .UseSqlServerEventStorage(options =>
+    {
+        options.ConnectionString = "connection-string";
+        options.IdKeySecret = secret; // e.g. from a key vault
+    });
+```
+
+- Every application that uses the database has to use the same secret, as keys would otherwise not be found and duplicates would be allowed. A fingerprint of the first secret is stored in the `IdKeySecret` table, and an application that is configured with a different secret fails on startup.
+- Keep the secret safe, and outside of the database. The keys cannot be recovered from the hashes, so if the secret is lost or changed all the keys have to be added again.
+- Case and trailing spaces are ignored, as they are by the default Sql Server collations. A database that uses another collation may have treated keys differently, e.g. by ignoring accents.
+- A hash is still related to a person, so remove the keys of a stream when its personal data is erased.
+
+### Upgrading from a version prior to 25.0.0
+
+Earlier versions stored the keys as plain text. An application fails on startup when there are any such keys, until they have been hashed:
+
+1. Back up the database, and stop every application that uses it.
+2. Set the `SHUTTLE_RECALL_ID_KEY_SECRET` environment variable to the secret that the applications will use.
+3. Run the console application:
+
+```bash
+Shuttle.Recall.SqlServer.Storage.Database --connection-string "connection-string" --schema "dbo" --upgrade-id-keys
+```
+
+This **cannot be reversed**. Nothing is changed when the upgrade fails, e.g. when keys that differ only by case are associated with more than one entry; the ids of those entries are listed so that they can be corrected. The table is replaced, so permissions granted on the `IdKey` table itself have to be granted again. The backup, and any earlier backups, still contain the plain text keys.
+
+An empty table is replaced on startup when `ConfigureDatabase` is `true`.
+
+### Transactions
+
+The keys are not updated along with an event stream, so use a transaction when saving both. Checking for a key before adding it does not prevent another process from adding it first, in which case `AddAsync` throws an exception.
 
 ### ContainsAsync
 

@@ -9,7 +9,7 @@
 
   <PropertyGroup>
     <Description>Sql Server event projection processing.</Description>
-    <Version>24.1.0</Version>
+    <Version>25.0.0-rc.1</Version>
     <PackageTags>eventsourcing eventsource event-sourcing event-source eventstore event-store project event-processing eventprocessing</PackageTags>
   </PropertyGroup>
 

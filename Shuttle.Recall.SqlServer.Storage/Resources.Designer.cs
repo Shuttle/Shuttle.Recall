@@ -88,6 +88,33 @@ namespace Shuttle.Recall.SqlServer.Storage {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The &apos;SqlServerStorageOptions.IdKeySecret&apos; is not the secret that the keys in schema &apos;{0}&apos; have been hashed with.  Every application that uses the database has to use the same secret..
+        /// </summary>
+        public static string IdKeySecretMismatchException {
+            get {
+                return ResourceManager.GetString("IdKeySecretMismatchException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The &apos;SqlServerStorageOptions.IdKeySecret&apos; has to be at least {0} characters in length..
+        /// </summary>
+        public static string IdKeySecretOptionException {
+            get {
+                return ResourceManager.GetString("IdKeySecretOptionException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The &apos;SqlServerStorageOptions.IdKeySecret&apos; is required in order to use the &apos;IIdKeyRepository&apos;..
+        /// </summary>
+        public static string IdKeySecretRequiredException {
+            get {
+                return ResourceManager.GetString("IdKeySecretRequiredException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to No &apos;SqlServerStorageOptions.Schema&apos; has been specified..
         /// </summary>
         public static string SchemaOptionException {

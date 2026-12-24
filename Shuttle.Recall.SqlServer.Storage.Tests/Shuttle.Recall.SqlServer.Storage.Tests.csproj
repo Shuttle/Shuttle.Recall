@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <UserSecretsId>7374ef12-84d3-4470-814d-da004fcda8fe</UserSecretsId>
+    <!-- the database application is self-contained, but only its services are used here -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Shuttle.Recall.SqlServer.Storage\Shuttle.Recall.SqlServer.Storage.csproj" />
+    <ProjectReference Include="..\Shuttle.Recall.SqlServer.Storage.Database\Shuttle.Recall.SqlServer.Storage.Database.csproj" />
   </ItemGroup>
 
 </Project>
