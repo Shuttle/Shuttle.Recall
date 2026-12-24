@@ -6,7 +6,7 @@
 
   <PropertyGroup>
     <Description>Field encryption, using a key per event stream, for Shuttle.Recall events.</Description>
-    <Version>25.0.0-rc.1</Version>
+    <Version>25.0.0-rc.2</Version>
     <PackageTags>shuttle</PackageTags>
     <Copyright>Copyright (c) 2026, Eben Roux</Copyright>
   </PropertyGroup>

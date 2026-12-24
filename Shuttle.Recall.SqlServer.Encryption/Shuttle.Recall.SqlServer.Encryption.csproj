@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <Description>Sql Server key store for Shuttle.Recall.Encryption.</Description>
-    <Version>25.0.0-rc.1</Version>
+    <Version>25.0.0-rc.2</Version>
     <Copyright>Copyright (c) 2026, Eben Roux</Copyright>
     <PackageTags>shuttle</PackageTags>
   </PropertyGroup>
