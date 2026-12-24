@@ -157,14 +157,14 @@ await eventStore.SaveAsync(stream);
 ### Saving with Headers
 
 ```csharp
-var stream = await eventStore.GetAsync(streamId, builder =>
-{
-    builder.AddHeader("key", "value");
-});
+var stream = await eventStore.GetAsync(streamId);
 
 stream.Add(new SomeEvent { Data = "example" });
 
-await eventStore.SaveAsync(stream);
+await eventStore.SaveAsync(stream, builder =>
+{
+    builder.AddHeader("key", "value");
+});
 ```
 
 ### Saving with Concurrency Check
