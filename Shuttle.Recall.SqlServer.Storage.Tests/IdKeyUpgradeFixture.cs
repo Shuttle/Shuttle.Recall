@@ -13,6 +13,7 @@ public class IdKeyUpgradeFixture
 {
     private const string Schema = "recall_id_key_fixture";
     private const string Secret = "id-key-upgrade-fixture-secret-value";
+    private const string BackupExistsSql = $"SELECT COUNT(1) [Value] FROM sys.tables WHERE object_id = OBJECT_ID('[{Schema}].[{IdKeyUpgradeService.BackupTableName}]')";
 
     [SetUp]
     public async Task SetUpAsync()
@@ -24,7 +25,7 @@ public class IdKeyUpgradeFixture
     [TearDown]
     public async Task DropAsync()
     {
-        foreach (var table in new[] { "PrimitiveEvent", "EventType", "IdKey", "IdKeySecret" })
+        foreach (var table in new[] { "PrimitiveEvent", "EventType", "IdKey", "IdKeySecret", IdKeyUpgradeService.BackupTableName })
         {
             await ExecuteAsync($"DROP TABLE IF EXISTS [{Schema}].[{table}]");
         }
@@ -80,12 +81,12 @@ public class IdKeyUpgradeFixture
         return await scope.ServiceProvider.GetRequiredService<SqlServerStorageDbContext>().Database.SqlQueryRaw<int>(sql).SingleAsync();
     }
 
-    private static async Task<int?> UpgradeAsync(string secret = Secret)
+    private static async Task<int?> UpgradeAsync(string secret = Secret, bool backup = false)
     {
         await using var serviceProvider = BuildServiceProvider(secret);
         await using var scope = serviceProvider.CreateAsyncScope();
 
-        return await scope.ServiceProvider.GetRequiredService<IdKeyUpgradeService>().ExecuteAsync();
+        return await scope.ServiceProvider.GetRequiredService<IdKeyUpgradeService>().ExecuteAsync(backup);
     }
 
     private static async Task StartAsync(string secret = Secret, bool configureDatabase = true)
@@ -124,6 +125,35 @@ public class IdKeyUpgradeFixture
 
         await Assert.ThrowsAsync<SqlException>(async () => await repository.AddAsync(Guid.NewGuid(), keys[0].Key));
         Assert.That(await CountAsync($"SELECT COUNT(1) [Value] FROM sys.columns WHERE object_id = OBJECT_ID('[{Schema}].[IdKey]') AND name = 'UniqueKey'"), Is.Zero);
+        Assert.That(await CountAsync(BackupExistsSql), Is.Zero, "A backup should only be made when requested.");
+    }
+
+    [Test]
+    public async Task Should_back_up_existing_keys_when_requested_async()
+    {
+        var id = Guid.NewGuid();
+
+        await CreatePlainTableAsync(keys: [("name=Value", id), ("name=other", Guid.NewGuid())]);
+
+        Assert.That(await UpgradeAsync(backup: true), Is.EqualTo(2));
+        Assert.That(await CountAsync($"SELECT COUNT(1) [Value] FROM [{Schema}].[{IdKeyUpgradeService.BackupTableName}]"), Is.EqualTo(2));
+        Assert.That(await CountAsync($"SELECT COUNT(1) [Value] FROM [{Schema}].[{IdKeyUpgradeService.BackupTableName}] WHERE [UniqueKey] = 'name=Value' AND [Id] = '{id}'"), Is.EqualTo(1));
+        Assert.That(await CountAsync($"SELECT COUNT([Hash]) [Value] FROM [{Schema}].[IdKey]"), Is.EqualTo(2));
+
+        Assert.That(await UpgradeAsync(backup: true), Is.Null, "Upgrading again should have no effect.");
+        await StartAsync();
+    }
+
+    [Test]
+    public async Task Should_not_change_anything_when_the_backup_already_exists_async()
+    {
+        await CreatePlainTableAsync(keys: ("name=value", Guid.NewGuid()));
+        await ExecuteAsync($"SELECT [UniqueKey], [Id] INTO [{Schema}].[{IdKeyUpgradeService.BackupTableName}] FROM [{Schema}].[IdKey] WHERE 1 = 0");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await UpgradeAsync(backup: true));
+
+        Assert.That(await CountAsync($"SELECT COUNT([UniqueKey]) [Value] FROM [{Schema}].[IdKey]"), Is.EqualTo(1));
+        Assert.That(await CountAsync($"SELECT COUNT(1) [Value] FROM [{Schema}].[{IdKeyUpgradeService.BackupTableName}]"), Is.Zero);
     }
 
     [Test]
@@ -146,9 +176,10 @@ public class IdKeyUpgradeFixture
         await ExecuteAsync($"DROP TABLE [{Schema}].[IdKey]");
         await CreatePlainTableAsync(keys: ("name=value", Guid.NewGuid()));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => await UpgradeAsync($"{Secret}-other"));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await UpgradeAsync($"{Secret}-other", true));
 
         Assert.That(await CountAsync($"SELECT COUNT([UniqueKey]) [Value] FROM [{Schema}].[IdKey]"), Is.EqualTo(1));
+        Assert.That(await CountAsync(BackupExistsSql), Is.Zero, "The backup should not remain when the upgrade fails.");
     }
 
     [Test]

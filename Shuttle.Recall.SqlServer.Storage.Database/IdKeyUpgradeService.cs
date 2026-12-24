@@ -14,10 +14,14 @@ namespace Shuttle.Recall.SqlServer.Storage.Database;
 [SuppressMessage("Security", "EF1002:Risk of vulnerability to SQL injection", Justification = "Schema and table names are from trusted configuration sources")]
 public class IdKeyUpgradeService(IOptions<RecallOptions> recallOptions, ISqlServerStorageSchemaAccessor schemaAccessor, SqlServerStorageDbContext dbContext, IIdKeyHashingService idKeyHashingService, IIdKeySecretService idKeySecretService)
 {
+    public const string BackupTableName = "IdKeyPlainText";
+
     private const int MaximumConflictsListed = 10;
 
+    /// <param name="backup">Copies the plain text keys to the `IdKeyPlainText` table, which may not exist yet, before they are replaced.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The number of keys that have been hashed; else `null` when there was nothing to upgrade.</returns>
-    public async Task<int?> ExecuteAsync(CancellationToken cancellationToken = default)
+    public async Task<int?> ExecuteAsync(bool backup = false, CancellationToken cancellationToken = default)
     {
         var schema = schemaAccessor.Schema;
 
@@ -54,6 +58,23 @@ IF @lock_result < 0
         if (conflicts.Count > 0)
         {
             throw new InvalidOperationException($"The keys have not been upgraded since {conflicts.Count} key(s), which differ only by case or trailing spaces, are used more than once.  The ids associated with each (the first {MaximumConflictsListed} at most) are: {string.Join(", ", conflicts.Take(MaximumConflictsListed))}");
+        }
+
+        if (backup)
+        {
+            if (await dbContext.Database.SqlQueryRaw<int>($"SELECT CASE WHEN OBJECT_ID(N'[{schema}].[{BackupTableName}]') IS NULL THEN 0 ELSE 1 END [Value]").SingleAsync(cancellationToken) == 1)
+            {
+                throw new InvalidOperationException($"The keys have not been upgraded since the backup table '[{schema}].[{BackupTableName}]' already exists.  Rename or remove it, or upgrade without a backup.");
+            }
+
+            var backedUp = await dbContext.Database.ExecuteSqlRawAsync($"SELECT [UniqueKey], [Id] INTO [{schema}].[{BackupTableName}] FROM [{schema}].[IdKey]", cancellationToken);
+
+            if (backedUp != hashed.Count)
+            {
+                throw new InvalidOperationException($"The keys have not been upgraded since {hashed.Count} key(s) were expected in the backup but {backedUp} were copied.");
+            }
+
+            await recallOptions.Value.Operation.InvokeAsync(new($"[IdKeyUpgradeService/BackedUp] : table = '[{schema}].[{BackupTableName}]' / keys copied = {backedUp}"), cancellationToken);
         }
 
         await dbContext.Database.ExecuteSqlRawAsync($@"

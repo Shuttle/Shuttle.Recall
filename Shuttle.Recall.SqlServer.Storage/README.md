@@ -78,6 +78,7 @@ Shuttle.Recall.SqlServer.Storage.Database --connection-string "connection-string
 | `--schema` | `-s` | The schema that contains the `PrimitiveEvent` table. Defaults to `dbo`. |
 | `--upgrade` | `-u` | Upgrade an existing (older-version) database instead of configuring a new one. |
 | `--upgrade-id-keys` | `-uik` | Replace the plain text keys of a version prior to 25.0.0 with hashes (see [Upgrading](#upgrading-from-a-version-prior-to-2500)). |
+| `--backup` | `-b` | Only relevant with `--upgrade-id-keys`. Copy the plain text keys to an `IdKeyPlainText` table, which may not exist yet, before they are replaced. |
 | `--from-sequence-number` | `-fsn` | Only relevant with `--upgrade`. Sequence number to start reading from. Defaults to `1`. |
 
 ## IIdKeyRepository
@@ -119,13 +120,13 @@ Earlier versions stored the keys as plain text. An application fails on startup 
 Shuttle.Recall.SqlServer.Storage.Database --connection-string "connection-string" --schema "dbo" --upgrade-id-keys
 ```
 
-The `IdKey` table no longer contains the actual keys once they have been hashed, and they cannot be recovered from the hashes. The console application does not make a backup of the table, since the copy would keep the plain text keys in the database. If the keys are still required, copy the table before running the upgrade:
+The `IdKey` table no longer contains the actual keys once they have been hashed, and they cannot be recovered from the hashes. If the keys are still required, add the `--backup` argument to copy them to the `[dbo].[IdKeyPlainText]` table before they are replaced:
 
-```sql
-SELECT [UniqueKey], [Id] INTO [dbo].[IdKeyPlainText] FROM [dbo].[IdKey];
+```bash
+Shuttle.Recall.SqlServer.Storage.Database --connection-string "connection-string" --schema "dbo" --upgrade-id-keys --backup
 ```
 
-Remove the copy when it is no longer required, as it may contain personal data.
+The upgrade fails when the table already exists. No backup is made by default, since it keeps the plain text keys, which may contain personal data, in the database; remove the table when it is no longer required.
 
 The upgrade **cannot be reversed**. Nothing is changed when the upgrade fails, e.g. when keys that differ only by case are associated with more than one entry; the ids of those entries are listed so that they can be corrected. The table is replaced, so permissions granted on the `IdKey` table itself have to be granted again. The backup, and any earlier backups, still contain the plain text keys.
 
@@ -143,7 +144,7 @@ CREATE TABLE [dbo].[IdKeyPlainText]
 );
 ```
 
-When [upgrading](#upgrading-from-a-version-prior-to-2500), a copy of the existing `IdKey` table may be used as this table.
+When [upgrading](#upgrading-from-a-version-prior-to-2500), the `--backup` argument creates this table with the existing keys, in the schema of the `IdKey` table.
 
 ```c#
 public class PlainTextIdKeyRepository(IdKeyRepository idKeyRepository, SqlServerStorageDbContext dbContext) : IIdKeyRepository

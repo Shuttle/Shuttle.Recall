@@ -19,6 +19,7 @@ internal class Program
             .Add(new ArgumentDefinition("from-sequence-number", "fsn").WithDescription("Sequence number to start reading from.  Defaults to 1."))
             .Add(new ArgumentDefinition("upgrade", "u").WithDescription("Upgrade an existing database.  The default behaviour is to configure a new database."))
             .Add(new ArgumentDefinition("upgrade-id-keys", "uik").WithDescription($"Replace the plain text keys of an existing database with hashes.  This cannot be reversed.  Requires the secret in the '{IdKeySecretVariable}' environment variable."))
+            .Add(new ArgumentDefinition("backup", "b").WithDescription($"Only relevant with --upgrade-id-keys.  Copy the plain text keys to the '{IdKeyUpgradeService.BackupTableName}' table before they are replaced."))
             .Add(new ArgumentDefinition("help", "h", "?"));
 
         if (args.Contains("help"))
@@ -85,6 +86,13 @@ internal class Program
 
         var serviceProvider = services.BuildServiceProvider();
 
+        if (args.Contains("backup") && !args.Contains("upgrade-id-keys"))
+        {
+            Log.Error("--backup may only be specified along with --upgrade-id-keys.");
+            Environment.ExitCode = 1;
+            return;
+        }
+
         if (args.Contains("upgrade-id-keys"))
         {
             if (args.Contains("upgrade"))
@@ -98,7 +106,7 @@ internal class Program
             {
                 await using var scope = serviceProvider.CreateAsyncScope();
 
-                await scope.ServiceProvider.GetRequiredService<IdKeyUpgradeService>().ExecuteAsync();
+                await scope.ServiceProvider.GetRequiredService<IdKeyUpgradeService>().ExecuteAsync(args.Contains("backup"));
             }
             catch (Exception ex)
             {
