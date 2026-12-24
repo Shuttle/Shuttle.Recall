@@ -119,9 +119,80 @@ Earlier versions stored the keys as plain text. An application fails on startup 
 Shuttle.Recall.SqlServer.Storage.Database --connection-string "connection-string" --schema "dbo" --upgrade-id-keys
 ```
 
-This **cannot be reversed**. Nothing is changed when the upgrade fails, e.g. when keys that differ only by case are associated with more than one entry; the ids of those entries are listed so that they can be corrected. The table is replaced, so permissions granted on the `IdKey` table itself have to be granted again. The backup, and any earlier backups, still contain the plain text keys.
+The `IdKey` table no longer contains the actual keys once they have been hashed, and they cannot be recovered from the hashes. The console application does not make a backup of the table, since the copy would keep the plain text keys in the database. If the keys are still required, copy the table before running the upgrade:
+
+```sql
+SELECT [UniqueKey], [Id] INTO [dbo].[IdKeyPlainText] FROM [dbo].[IdKey];
+```
+
+Remove the copy when it is no longer required, as it may contain personal data.
+
+The upgrade **cannot be reversed**. Nothing is changed when the upgrade fails, e.g. when keys that differ only by case are associated with more than one entry; the ids of those entries are listed so that they can be corrected. The table is replaced, so permissions granted on the `IdKey` table itself have to be granted again. The backup, and any earlier backups, still contain the plain text keys.
 
 An empty table is replaced on startup when `ConfigureDatabase` is `true`.
+
+### Keeping the plain text keys
+
+The `IdKey` table does not contain the actual keys, so it cannot be used to see which key belongs to an `id`. Where that is required, e.g. for development or debugging, wrap the `IdKeyRepository` to save the keys to a table of your own:
+
+```sql
+CREATE TABLE [dbo].[IdKeyPlainText]
+(
+    [UniqueKey] [nvarchar](450) NOT NULL,
+    [Id] [uniqueidentifier] NOT NULL
+);
+```
+
+When [upgrading](#upgrading-from-a-version-prior-to-2500), a copy of the existing `IdKey` table may be used as this table.
+
+```c#
+public class PlainTextIdKeyRepository(IdKeyRepository idKeyRepository, SqlServerStorageDbContext dbContext) : IIdKeyRepository
+{
+    public async Task AddAsync(Guid id, string key, CancellationToken cancellationToken = default)
+    {
+        await idKeyRepository.AddAsync(id, key, cancellationToken);
+        await dbContext.Database.ExecuteSqlAsync($"INSERT INTO [dbo].[IdKeyPlainText] ([UniqueKey], [Id]) VALUES ({key}, {id})", cancellationToken);
+    }
+
+    public async Task RekeyAsync(string key, string rekey, CancellationToken cancellationToken = default)
+    {
+        await idKeyRepository.RekeyAsync(key, rekey, cancellationToken);
+        await dbContext.Database.ExecuteSqlAsync($"UPDATE [dbo].[IdKeyPlainText] SET [UniqueKey] = {rekey} WHERE [UniqueKey] = {key}", cancellationToken);
+    }
+
+    public async Task RemoveAsync(string key, CancellationToken cancellationToken = default)
+    {
+        await idKeyRepository.RemoveAsync(key, cancellationToken);
+        await dbContext.Database.ExecuteSqlAsync($"DELETE FROM [dbo].[IdKeyPlainText] WHERE [UniqueKey] = {key}", cancellationToken);
+    }
+
+    public async Task RemoveAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await idKeyRepository.RemoveAsync(id, cancellationToken);
+        await dbContext.Database.ExecuteSqlAsync($"DELETE FROM [dbo].[IdKeyPlainText] WHERE [Id] = {id}", cancellationToken);
+    }
+
+    public ValueTask<bool> ContainsAsync(string key, CancellationToken cancellationToken = default) => idKeyRepository.ContainsAsync(key, cancellationToken);
+    public ValueTask<bool> ContainsAsync(Guid id, CancellationToken cancellationToken = default) => idKeyRepository.ContainsAsync(id, cancellationToken);
+    public ValueTask<Guid?> FindAsync(string key, CancellationToken cancellationToken = default) => idKeyRepository.FindAsync(key, cancellationToken);
+}
+```
+
+Register it after `UseSqlServerEventStorage`, and only where the plain text keys are required:
+
+```c#
+if (environment.IsDevelopment())
+{
+    services
+        .AddScoped<IdKeyRepository>()
+        .AddScoped<IIdKeyRepository, PlainTextIdKeyRepository>();
+}
+```
+
+- The values may be logged instead, by replacing each `ExecuteSqlAsync` call with a call to an `ILogger`.
+- The keys are passed directly to the `IIdKeyRepository`, so they are not available to an `IMiddleware` implementation.
+- Both tables use the same `SqlServerStorageDbContext`, so they are updated together only when a transaction is used.
+- The plain text keys may contain personal data, which the hashes are intended to protect. Avoid this in production; where the table does exist, it has to be included when personal data is erased.
 
 ### Transactions
 
