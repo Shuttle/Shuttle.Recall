@@ -21,6 +21,8 @@
   <Folder Name="/Encryption/">
     <Project Path="Shuttle.Recall.Encryption/Shuttle.Recall.Encryption.csproj" />
     <Project Path="Shuttle.Recall.Encryption.Tests/Shuttle.Recall.Encryption.Tests.csproj" />
+    <Project Path="Shuttle.Recall.SqlServer.Encryption/Shuttle.Recall.SqlServer.Encryption.csproj" />
+    <Project Path="Shuttle.Recall.SqlServer.Encryption.Tests/Shuttle.Recall.SqlServer.Encryption.Tests.csproj" />
   </Folder>
   <Folder Name="/OpenTelemetry/">
     <Project Path="Shuttle.Recall.OpenTelemetry/Shuttle.Recall.OpenTelemetry.csproj" />

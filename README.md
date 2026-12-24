@@ -12,6 +12,7 @@ Every event store operation and every projection event is processed by a composi
 | [`Shuttle.Recall.SqlServer.Storage`](Shuttle.Recall.SqlServer.Storage/README.md) | Sql Server event storage (`IPrimitiveEventRepository`, `IPrimitiveEventSequencer`, `IIdKeyRepository`). |
 | [`Shuttle.Recall.SqlServer.EventProcessing`](Shuttle.Recall.SqlServer.EventProcessing/README.md) | Sql Server projection processing (`IProjectionEventService`), including immediate consistency tracking. |
 | [`Shuttle.Recall.Encryption`](Shuttle.Recall.Encryption/README.md) | Encrypts selected event properties, such as personal data, using a key per event stream. |
+| [`Shuttle.Recall.SqlServer.Encryption`](Shuttle.Recall.SqlServer.Encryption/README.md) | Sql Server key store for `Shuttle.Recall.Encryption` (`IEncryptionKeyStore`). |
 | [`Shuttle.Recall.OpenTelemetry`](Shuttle.Recall.OpenTelemetry/README.md) | OpenTelemetry metrics and tracing for Recall-domain events. |
 | [`Shuttle.Recall.Testing`](Shuttle.Recall.Testing/README.md) | Base fixtures to verify custom storage/event-processing implementations. |
 | `Shuttle.Recall.WebApi.Contracts` | Contracts of the `Shuttle.Recall.WebApi`. |

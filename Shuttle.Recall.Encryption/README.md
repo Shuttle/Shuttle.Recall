@@ -44,7 +44,7 @@ Encrypted properties may be of any type, and may be nested in objects and collec
 
 ## IEncryptionKeyStore
 
-No key store is provided, so an implementation is required:
+[`Shuttle.Recall.SqlServer.Encryption`](https://github.com/Shuttle/Shuttle.Recall/blob/master/Shuttle.Recall.SqlServer.Encryption/README.md) provides a Sql Server key store. Any other key store requires an implementation of the interface:
 
 | Method | Description |
 |--------|-------------|
