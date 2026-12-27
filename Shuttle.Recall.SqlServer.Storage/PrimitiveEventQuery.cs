@@ -145,6 +145,7 @@ END
             await connection.OpenAsync(cancellationToken);
         }
 
-        return (long?)await command.ExecuteScalarAsync(cancellationToken);
+        // a NULL scalar is returned as DBNull.Value, which cannot be cast to long?
+        return await command.ExecuteScalarAsync(cancellationToken) as long?;
     }
 }
