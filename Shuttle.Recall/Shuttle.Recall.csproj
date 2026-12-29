@@ -10,12 +10,11 @@
     <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
     <PackageReference Include="Shuttle.Middleware" Version="1.0.0" />
-    <PackageReference Include="Shuttle.Reflection" Version="21.0.1" />
     <PackageReference Include="Shuttle.Serialization" Version="21.0.1" />
     <PackageReference Include="Shuttle.Contract" Version="21.0.1" />
     <PackageReference Include="Shuttle.Specification" Version="21.0.1" />
     <PackageReference Include="Shuttle.Streams" Version="21.0.1" />
-    <PackageReference Include="Shuttle.Threading" Version="21.0.4" />
+    <PackageReference Include="Shuttle.Threading" Version="22.0.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -33,9 +32,15 @@
     </EmbeddedResource>
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Shuttle.Recall.SqlServer.Encryption" />
+    <InternalsVisibleTo Include="Shuttle.Recall.SqlServer.EventProcessing" />
+    <InternalsVisibleTo Include="Shuttle.Recall.SqlServer.Storage" />
+  </ItemGroup>
+
   <PropertyGroup>
     <Description>Event sourcing mechanism.</Description>
-    <Version>25.0.0-rc.2</Version>
+    <Version>25.0.0-rc.3</Version>
     <PackageTags>eventsourcing eventsource event-sourcing event-source eventstore event-store</PackageTags>
   </PropertyGroup>
 
@@ -57,4 +62,4 @@
     <Copy SourceFiles="bin\$(Configuration)\$(AssemblyName).$(Version).nupkg" DestinationFolder="$(NUGET_PACKAGE_FOLDER)" SkipUnchangedFiles="true" />
   </Target>
 
-</Project>
+</Project>

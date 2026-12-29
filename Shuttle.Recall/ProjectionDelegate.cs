@@ -1,7 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Shuttle.Contract;
 using Shuttle.Middleware;
-using Shuttle.Reflection;
 
 namespace Shuttle.Recall;
 
@@ -33,7 +32,7 @@ public class ProjectionDelegate(Delegate handler, IEnumerable<Type> parameterTyp
         var middlewareContext = Guard.AgainstNull((Guard.AgainstNull(handlerContext) as IEventHandlerContext)?.MiddlewareContext);
 
         return parameterTypes
-            .Select(parameterType => parameterType.IsCastableTo(EventHandlerContextType)
+            .Select(parameterType => parameterType.IsGenericTypeOf(EventHandlerContextType)
                 ? handlerContext
                 : parameterType == CancellationTokenType
                     ? cancellationToken

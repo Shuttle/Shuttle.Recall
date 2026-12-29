@@ -1,6 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using Shuttle.Contract;
-using Shuttle.Reflection;
 
 namespace Shuttle.Recall;
 
@@ -29,7 +28,7 @@ public class ProjectionConfiguration(string name)
         {
             var parameterType = parameter.ParameterType;
 
-            if (parameterType.IsCastableTo(EventHandlerContextType))
+            if (parameterType.IsGenericTypeOf(EventHandlerContextType))
             {
                 eventType = parameterType.GetGenericArguments()[0];
             }

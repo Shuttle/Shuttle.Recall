@@ -1,6 +1,5 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Shuttle.Contract;
-using Shuttle.Reflection;
 
 namespace Shuttle.Recall;
 
@@ -18,7 +17,7 @@ public class ProjectionBuilder(IServiceCollection services, IEventProcessorConfi
         var typesAddedCount = 0;
         var type = Guard.AgainstNull(handler).GetType();
 
-        foreach (var interfaceType in type.InterfacesCastableTo(EventHandlerType))
+        foreach (var interfaceType in type.GetClosedInterfaces(EventHandlerType))
         {
             var eventType = interfaceType.GetGenericArguments()[0];
 
@@ -47,7 +46,7 @@ public class ProjectionBuilder(IServiceCollection services, IEventProcessorConfi
 
         var typesAddedCount = 0;
 
-        foreach (var interfaceType in type.InterfacesCastableTo(EventHandlerType))
+        foreach (var interfaceType in type.GetClosedInterfaces(EventHandlerType))
         {
             var eventType = interfaceType.GetGenericArguments()[0];
 

@@ -4,7 +4,6 @@ using Microsoft.Extensions.Options;
 using Shuttle.Contract;
 using Shuttle.Middleware;
 using Shuttle.Recall.SqlServer.Storage;
-using Shuttle.Reflection;
 
 namespace Shuttle.Recall.SqlServer.EventProcessing;
 

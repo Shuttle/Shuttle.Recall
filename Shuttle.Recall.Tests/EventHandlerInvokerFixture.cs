@@ -308,4 +308,28 @@ public class EventHandlerInvokerFixture
         Assert.That(result, Is.True);
         Assert.That(handler.Invoked, Is.True);
     }
+
+    public interface IDerivedEventHandler : IEventHandler<EventA>;
+
+    public class DerivedEventHandler : IDerivedEventHandler
+    {
+        public Task HandleAsync(IEventHandlerContext<EventA> context, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+    }
+
+    [Test]
+    public void Should_register_a_handler_that_implements_a_non_generic_handler_interface()
+    {
+        var services = new ServiceCollection();
+
+        services.AddRecall()
+            .AddProjection("projection-1", builder =>
+            {
+                builder.AddEventHandler(typeof(DerivedEventHandler));
+            });
+
+        Assert.That(services.Count(item => item.IsKeyedService && item.ServiceType == typeof(IEventHandler<EventA>) && item.KeyedImplementationType == typeof(DerivedEventHandler)), Is.EqualTo(1));
+    }
 }
