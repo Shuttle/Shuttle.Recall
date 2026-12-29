@@ -332,4 +332,28 @@ public class EventHandlerInvokerFixture
 
         Assert.That(services.Count(item => item.IsKeyedService && item.ServiceType == typeof(IEventHandler<EventA>) && item.KeyedImplementationType == typeof(DerivedEventHandler)), Is.EqualTo(1));
     }
+
+    [Test]
+    public void Should_throw_when_registering_more_than_one_handler_for_an_event_type_in_a_projection()
+    {
+        new ServiceCollection().AddRecall()
+            .AddProjection("projection-1", builder =>
+            {
+                builder.AddEventHandler(new EventHandlerA());
+
+                Assert.Throws<InvalidOperationException>(() => builder.AddEventHandler(new EventHandlerA()));
+                Assert.Throws<InvalidOperationException>(() => builder.AddEventHandler(typeof(EventHandlerA)));
+                Assert.Throws<InvalidOperationException>(() => builder.AddEventHandler(typeof(DerivedEventHandler)));
+            })
+            .AddProjection("projection-2", builder =>
+            {
+                Assert.DoesNotThrow(() => builder.AddEventHandler(typeof(EventHandlerA)));
+            });
+
+        var configuration = new ProjectionConfiguration("projection-1");
+
+        configuration.AddHandlerEventType(typeof(EventA));
+
+        Assert.Throws<InvalidOperationException>(() => configuration.AddHandlerEventType(typeof(EventA)));
+    }
 }

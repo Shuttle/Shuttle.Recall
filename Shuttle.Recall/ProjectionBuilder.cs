@@ -23,7 +23,7 @@ public class ProjectionBuilder(IServiceCollection services, IEventProcessorConfi
 
             var serviceKey = $"[Shuttle.Recall.Projection/{Name}]:{Guard.AgainstEmpty(eventType.FullName)}";
 
-            if (Services.Contains(ServiceDescriptor.KeyedTransient(interfaceType, serviceKey, type)))
+            if (IsRegistered(interfaceType, serviceKey))
             {
                 throw new InvalidOperationException(string.Format(Resources.DuplicateProjectionEventHandlerServiceException, interfaceType.FullName, Name, serviceKey));
             }
@@ -52,7 +52,7 @@ public class ProjectionBuilder(IServiceCollection services, IEventProcessorConfi
 
             var serviceKey = $"[Shuttle.Recall.Projection/{Name}]:{Guard.AgainstEmpty(eventType.FullName)}";
 
-            if (Services.Contains(ServiceDescriptor.KeyedTransient(interfaceType, serviceKey, type)))
+            if (IsRegistered(interfaceType, serviceKey))
             {
                 throw new InvalidOperationException(string.Format(Resources.DuplicateProjectionEventHandlerServiceException, interfaceType.FullName, Name, serviceKey));
             }
@@ -74,5 +74,10 @@ public class ProjectionBuilder(IServiceCollection services, IEventProcessorConfi
         _eventProcessorConfiguration.GetProjection(Name).AddEventHandler(handler);
 
         return this;
+    }
+
+    private bool IsRegistered(Type interfaceType, string serviceKey)
+    {
+        return Services.Any(item => item.IsKeyedService && item.ServiceType == interfaceType && serviceKey.Equals(item.ServiceKey));
     }
 }

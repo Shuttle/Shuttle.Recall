@@ -61,7 +61,7 @@ public class ProjectionConfiguration(string name)
 
         if (_handlerEventTypes.Contains(eventType))
         {
-            throw new InvalidOperationException(string.Format(Resources.DuplicateProjectionEventHandlerServiceException, eventType.FullName, Name));
+            throw new InvalidOperationException(string.Format(Resources.ProjectionHandlerEventTypeAlreadyRegisteredException, eventType.FullName, Name));
         }
 
         _handlerEventTypes.Add(eventType);
