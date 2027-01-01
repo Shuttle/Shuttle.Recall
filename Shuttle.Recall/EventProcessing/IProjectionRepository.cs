@@ -12,9 +12,14 @@ public interface IProjectionRepository
 
     /// <summary>
     ///     Resets the projections with the given names so that they are processed from the beginning of the event store.  This
-    ///     includes clearing any failure, deferral, and lock, as well as the events that have been handled immediately.  No
-    ///     projections are reset when there are no names.
+    ///     includes clearing any failure, deferral, and lock, as well as the events that have been handled immediately.
     /// </summary>
+    /// <remarks>
+    ///     The data that the projections have already populated is not cleared, so a handler that only inserts may fail, or
+    ///     create duplicates, when the events are processed again.  Clear the data first, or use the `IEventStoreRebuilder`
+    ///     to clear the projection tables in the same transaction.
+    ///     Unlike `ClearDeferredAsync`, no projections are reset when there are no names.
+    /// </remarks>
     /// <returns>The number of projections that were reset.</returns>
     Task<int> ResetAsync(IEnumerable<string> names, CancellationToken cancellationToken = default);
 

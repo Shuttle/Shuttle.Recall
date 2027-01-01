@@ -190,6 +190,7 @@ if (environment.IsDevelopment())
 }
 ```
 
+- Keys that are released when events are removed (see [Removing events](#removing-events)) are deleted directly from the `IdKey` table, without using the `IIdKeyRepository`, so the plain text keys remain. Invoke `IIdKeyRepository.RemoveAsync(id)` as well when a stream is removed.
 - The values may be logged instead, by replacing each `ExecuteSqlAsync` call with a call to an `ILogger`.
 - The keys are passed directly to the `IIdKeyRepository`, so they are not available to an `IMiddleware` implementation.
 - Both tables use the same `SqlServerStorageDbContext`, so they are updated together only when a transaction is used.
@@ -198,6 +199,12 @@ if (environment.IsDevelopment())
 ### Transactions
 
 The keys are not updated along with an event stream, so use a transaction when saving both. Checking for a key before adding it does not prevent another process from adding it first, in which case `AddAsync` throws an exception.
+
+### Removing events
+
+When events are removed, using `IEventStore.RemoveAsync` or `IPrimitiveEventRepository.RemoveAsync`, the keys of each aggregate that no longer has any events are released in the same transaction, and may be used again.
+
+The keys of an aggregate that still has events are not changed, since the `IdKey` table does not record which event a key relates to. For example, when only the event that changed a name is removed, the key still contains the new name, and the previous name may be used by another aggregate. Use `RekeyAsync`, `RemoveAsync`, or `AddAsync` to correct the keys in such a case.
 
 ### ContainsAsync
 

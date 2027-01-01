@@ -10,6 +10,10 @@ public interface IPrimitiveEventRepository
     ///     may be used again once removed, use `IProjectionRepository.RewindAsync` in the
     ///     same transaction to move back the projections that have processed them.
     /// </summary>
+    /// <remarks>
+    ///     The unique keys of an aggregate that still has events are not changed, even when the event that relates to a key
+    ///     is removed, e.g. the key contains the new name after the event that changed the name has been removed.
+    /// </remarks>
     /// <returns>The number of primitive events that were removed.</returns>
     Task<int> RemoveAsync(Query.PrimitiveEvent.Specification specification, CancellationToken cancellationToken = default);
 

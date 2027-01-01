@@ -79,6 +79,18 @@ When a projection is configured for immediate consistency (see the `Shuttle.Reca
 
 This package provides `SequentialProjectionEventService`, a Sql Server-backed implementation of `Shuttle.Recall`'s `IProjectionEventService`, which drives retrieval, acknowledgement, and deferral of projection events against the `PrimitiveEvent`/`Projection`/`ImmediateProjectionEvent` tables.
 
+## Resetting projections
+
+`IProjectionRepository.ResetAsync` resets the projections with the given names so that they process all the events again:
+
+```c#
+await projectionRepository.ResetAsync(["projection-name"], cancellationToken);
+```
+
+- Only the projections are reset: the data that they have already populated is not cleared. A handler that only inserts may fail, or create duplicates, when the events are processed again. Clear the data first, or use `IEventStoreRebuilder.RebuildAsync`, which clears the projection tables and resets the projections in one transaction.
+- No projections are reset when there are no names, whereas `ClearDeferredAsync` clears the deferral of all projections.
+- Names that do not exist are ignored; the number of projections that were reset is returned.
+
 ## Loading as a plugin
 
 An application, such as the `Shuttle.Recall.WebApi`, can load this package at runtime, without referencing it, by using [Shuttle.Plugins](https://github.com/Shuttle/Shuttle.PlugIns). The event stores are then specified in a `Shuttle.Recall.SqlServer.EventProcessing.settings.json` file, where each child of `Options` is the name of an event store:

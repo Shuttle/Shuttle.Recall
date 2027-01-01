@@ -258,6 +258,8 @@ stream.Remove();
 await eventStore.RemoveAsync(streamId);
 ```
 
+The unique keys of the stream are removed as well when the storage implementation has any (see [Removing events](Shuttle.Recall.SqlServer.Storage/README.md#removing-events)).
+
 ### Rewriting Events
 
 `IPrimitiveEventRepository.RewriteAsync` replaces the `EventEnvelope` of events that have already been saved. This changes history, so it is deliberately only available on the repository and not on the `IEventStore`. It is intended for exceptional cases, such as encrypting or removing personal data.
