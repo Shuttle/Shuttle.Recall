@@ -10,12 +10,19 @@ public class Projection(string name, long sequenceNumber, int failureCount = 0, 
     public string Name { get; } = Guard.AgainstEmpty(name);
     public long SequenceNumber { get; private set; } = sequenceNumber;
 
+    /// <summary>
+    ///     Records that the event with the given sequence number has been processed successfully, which also clears the
+    ///     failure count and message.
+    /// </summary>
     public Projection Commit(long sequenceNumber)
     {
         if (sequenceNumber >= SequenceNumber)
         {
             SequenceNumber = sequenceNumber;
         }
+
+        FailureCount = 0;
+        FailureMessage = null;
 
         return this;
     }

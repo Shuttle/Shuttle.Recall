@@ -314,6 +314,27 @@ INSERT INTO [{Schema}].[ReadModel] ([Id]) VALUES (1), (2);
     }
 
     [Test]
+    public async Task Should_store_the_cleared_failures_of_a_committed_projection_async()
+    {
+        await ExerciseAsync(async serviceProvider =>
+        {
+            var projectionRepository = serviceProvider.GetRequiredKeyedService<IProjectionRepository>(EventStoreName);
+            var projection = await projectionRepository.GetAsync("alpha");
+
+            Assert.That(projection.FailureCount, Is.EqualTo(2));
+            Assert.That(projection.FailureMessage, Is.EqualTo("failed"));
+
+            await projectionRepository.SaveAsync(projection.Commit(4));
+
+            projection = (await GetProjectionsAsync(serviceProvider))["alpha"].ToActual();
+
+            Assert.That(projection.SequenceNumber, Is.EqualTo(4));
+            Assert.That(projection.FailureCount, Is.Zero);
+            Assert.That(projection.FailureMessage, Is.Null);
+        });
+    }
+
+    [Test]
     public async Task Should_be_able_to_reset_projections_async()
     {
         await ExerciseAsync(async serviceProvider =>

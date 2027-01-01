@@ -201,6 +201,36 @@ public class EventHandlerInvokerFixture
         return state;
     }
 
+    [TestCase(false, false, true)]
+    [TestCase(true, false, true)]
+    [TestCase(false, true, false)]
+    public async Task Should_only_clear_the_failures_of_a_projection_when_the_event_has_been_processed_async(bool alreadyHandled, bool defer, bool cleared)
+    {
+        var configuration = new EventProcessorConfiguration();
+        var invoker = new EventHandlerInvoker(Options.Create(new RecallOptions()), configuration, NullLogger<EventHandlerInvoker>.Instance);
+
+        configuration.GetProjection("projection-1").AddEventHandler((IEventHandlerContext<EventA> context) =>
+        {
+            if (defer)
+            {
+                context.Defer();
+            }
+
+            return Task.CompletedTask;
+        });
+
+        var state = CreateEventProcessingState();
+        var projection = new Projection("projection-1", 0, 3, failureMessage: "failed");
+
+        state.ProjectionEvent = new(projection, state.ProjectionEvent!.PrimitiveEvent, alreadyHandled);
+
+        await invoker.InvokeAsync(TestMiddlewareContext.Create(state));
+
+        Assert.That(projection.SequenceNumber, Is.EqualTo(cleared ? 1 : 0));
+        Assert.That(projection.FailureCount, Is.EqualTo(cleared ? 0 : 3));
+        Assert.That(projection.FailureMessage, Is.EqualTo(cleared ? null : "failed"));
+    }
+
     [Test]
     public async Task Should_supply_the_middleware_context_as_a_delegate_parameter_async()
     {
