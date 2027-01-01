@@ -19,21 +19,25 @@ public static class EventEndpoints
 
         app.MapPost("/events/search", PostSearch)
             .WithTags("Events")
+            .RequireSession()
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 
         app.MapPost("/events/delete", PostDelete)
             .WithTags("Events")
+            .RequireSession()
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 
         app.MapPost("/events/rebuild", PostRebuild)
             .WithTags("Events")
+            .RequireSession()
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 
         app.MapPost("/events/remove-from", PostRemoveFrom)
             .WithTags("Events")
+            .RequireSession()
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 

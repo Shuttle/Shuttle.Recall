@@ -14,16 +14,19 @@ public static class ProjectionEndpoints
 
         app.MapPost("/projections/search", PostSearch)
             .WithTags("Projections")
+            .RequireSession()
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 
         app.MapPost("/projections", PostSave)
             .WithTags("Projections")
+            .RequireSession()
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 
         app.MapPost("/projections/clear-deferred", PostClearDeferred)
             .WithTags("Projections")
+            .RequireSession()
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 

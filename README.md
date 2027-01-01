@@ -561,6 +561,8 @@ The event stores are listed in `appsettings.json`, without any details of the st
 }
 ```
 
+Every endpoint that accesses an event store requires a [Shuttle.Access](https://github.com/Shuttle/Shuttle.Access) session. The `Permission` is optional: without it, any identity with a session has full access to the event store, which includes removing events.
+
 The `Name`, which is case-sensitive, is that of a child of `Options` in the settings file of the plugin that provides access to the event store, e.g. `Shuttle.Recall.SqlServer.EventProcessing.settings.json`:
 
 ```json

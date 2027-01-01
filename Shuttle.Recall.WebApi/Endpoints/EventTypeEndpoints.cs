@@ -14,6 +14,7 @@ public static class EventTypeEndpoints
 
         app.MapPost("/event-types/search", PostSearch)
             .WithTags("EventTypes")
+            .RequireSession()
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 
