@@ -117,6 +117,10 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="ConnectionStringNameException" xml:space="preserve">
+    <value>There is no connection string with name '{0}', which has been specified for the '{1}' event store.</value>
+    <comment>0 = connection string name, 1 = event store name</comment>
+  </data>
   <data name="ConnectionStringOptionException" xml:space="preserve">
     <value>No 'SqlServerEventProcessingOptions.ConnectionString' has been specified.</value>
   </data>
@@ -130,12 +134,13 @@
     <value>Could not get projection with name '{0}'.</value>
     <comment>0 = projection name</comment>
   </data>
-  <data name="ProjectionSearchException" xml:space="preserve">
-    <value>Could not find a projection matching the specified criteria.</value>
-  </data>
   <data name="ProjectionServiceTypeException" xml:space="preserve">
     <value>The projection event service must be of type '{0}'; instead found type '{1}'.</value>
     <comment>0 = required type name, 1 = registered type name</comment>
+  </data>
+  <data name="ProjectionTableNameException" xml:space="preserve">
+    <value>Projection table name '{0}' is not valid.</value>
+    <comment>0 = projection table name</comment>
   </data>
   <data name="SchemaOptionException" xml:space="preserve">
     <value>No 'SqlServerEventProcessingOptions.Schema' has been specified.</value>

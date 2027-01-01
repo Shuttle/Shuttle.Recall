@@ -19,6 +19,7 @@ public class Projection
     {
         public bool? Deferred { get; set; }
         public int? FailureCountStart { get; set; }
+        public int MaximumRows { get; private set; }
         public string NameMatch { get; private set; } = string.Empty;
         public long? SequenceNumberStart { get; set; }
 
@@ -31,6 +32,12 @@ public class Projection
         public Specification WithFailureCountStart(int failureCountStart)
         {
             FailureCountStart = failureCountStart;
+            return this;
+        }
+
+        public Specification WithMaximumRows(int maximumRows)
+        {
+            MaximumRows = maximumRows;
             return this;
         }
 

@@ -10,7 +10,7 @@ Every event store operation and every projection event is processed by a composi
 |---------|-------------|
 | `Shuttle.Recall` | The core event-sourcing mechanism (`IEventStore`, `IEventProcessor`, projections). |
 | [`Shuttle.Recall.SqlServer.Storage`](Shuttle.Recall.SqlServer.Storage/README.md) | Sql Server event storage (`IPrimitiveEventRepository`, `IPrimitiveEventSequencer`, `IIdKeyRepository`). |
-| [`Shuttle.Recall.SqlServer.EventProcessing`](Shuttle.Recall.SqlServer.EventProcessing/README.md) | Sql Server projection processing (`IProjectionEventService`), including immediate consistency tracking. |
+| [`Shuttle.Recall.SqlServer.EventProcessing`](Shuttle.Recall.SqlServer.EventProcessing/README.md) | Sql Server projection processing (`IProjectionEventService`), including immediate consistency tracking. Also loaded as a plugin by the `Shuttle.Recall.WebApi`. |
 | [`Shuttle.Recall.Encryption`](Shuttle.Recall.Encryption/README.md) | Encrypts selected event properties, such as personal data, using a key per event stream. |
 | [`Shuttle.Recall.SqlServer.Encryption`](Shuttle.Recall.SqlServer.Encryption/README.md) | Sql Server key store for `Shuttle.Recall.Encryption` (`IEncryptionKeyStore`). |
 | [`Shuttle.Recall.OpenTelemetry`](Shuttle.Recall.OpenTelemetry/README.md) | OpenTelemetry metrics and tracing for Recall-domain events. |
@@ -524,9 +524,107 @@ The `EventEnvelope` class contains metadata about each event as it is persisted:
 - `AggregateConstructorException`: Thrown when an aggregate root cannot be constructed as expected.
 - `ProcessEventMethodMissingException`, `DuplicateKeyException`: Additional exception types used internally / by storage implementations.
 
+## Web API
+
+`Shuttle.Recall.WebApi` does not reference any storage implementation. Event stores are accessed using implementations that are loaded when the application starts, using [Shuttle.Plugins](https://github.com/Shuttle/Shuttle.PlugIns), and different event stores may use different implementations.
+
+Each implementation requires its binaries and a settings file, whose names are case-sensitive on Linux:
+
+| Location | Contents |
+| --- | --- |
+| `{PLUGINS_FOLDER}/{plugin}` | The binaries of the implementation. The `PLUGINS_FOLDER` environment variable is optional and defaults to the `plugins` folder of the application. |
+| `{CONFIGURATION_FOLDER}/{plugin}.settings.json` | The settings of the implementation, next to `appsettings.json`. An implementation is only loaded when this file exists, and at least one is required. |
+
+| Plugin | Storage |
+| --- | --- |
+| [`Shuttle.Recall.SqlServer.EventProcessing`](Shuttle.Recall.SqlServer.EventProcessing/README.md#loading-as-a-plugin) | Sql Server |
+
+The event stores are listed in `appsettings.json`, without any details of the storage:
+
+```json
+{
+  "Shuttle": {
+    "Recall": {
+      "Api": {
+        "EventStores": [
+          {
+            "Name": "Access",
+            "Permission": "recall://access",
+            "ProjectionTables": [ "access.Identity" ]
+          }
+        ]
+      }
+    }
+  }
+}
+```
+
+The `Name`, which is case-sensitive, is that of a child of `Options` in the settings file of the plugin that provides access to the event store, e.g. `Shuttle.Recall.SqlServer.EventProcessing.settings.json`:
+
+```json
+{
+  "Options": {
+    "Access": {
+      "ConnectionString": "connection-string",
+      "Schema": "access"
+    }
+  }
+}
+```
+
+Any option may be overridden in the `Shuttle:Plugins:{plugin}:Options` section of the application's configuration, such as the user secrets or `appsettings.json`.
+
+The `ConnectionString` and `Schema` of an item in `Shuttle:Recall:Api:EventStores`, as well as the `Shuttle:Recall:SqlServer` section, are no longer used. The web API also no longer creates any database structures.
+
+### Obtaining the plugins
+
+The [`get-plugin.ps1`](https://github.com/Shuttle/Shuttle.PlugIns/blob/master/get-plugin.ps1) script downloads a package, including its dependencies, into the plugin folder:
+
+```powershell
+./get-plugin.ps1 -Package Shuttle.Recall.SqlServer.EventProcessing -Version {version} -OutputFolder ./plugins
+```
+
+The launch profile uses the `plugins` folder in the root of this repository, which is not under source control. The Sql Server plugin is active by default, so it has to be published before the web API is run, and again whenever it changes:
+
+```powershell
+dotnet publish Shuttle.Recall.SqlServer.EventProcessing -c Release -o plugins/Shuttle.Recall.SqlServer.EventProcessing
+```
+
+### Implementing a plugin
+
+Reference `Shuttle.Recall` and `Shuttle.Plugins`, and register the following services for each event store that has been configured, as keyed services that use the name of the event store as the key:
+
+| Service | Used to |
+| --- | --- |
+| `IPrimitiveEventQuery` | Search events. |
+| `IPrimitiveEventRepository` | Permanently remove events, along with the unique keys of aggregates that no longer have any events. |
+| `IEventTypeQuery` | Search event types. |
+| `IProjectionQuery` | Search projections. |
+| `IProjectionRepository` | Save and reset projections, and clear their deferral. |
+| `IEventStoreRebuilder` | Rebuild projections by clearing projection tables and resetting projections. |
+
+When a service has not been registered, only the endpoints that use it return an exception message:
+
+```csharp
+[assembly: Plugin(typeof(MyEventStorePlugin))]
+
+public class MyEventStorePlugin : IPlugin
+{
+    public void Configure(IPluginContext context)
+    {
+        foreach (var section in context.Options.GetChildren())
+        {
+            context.Services.Configure<MyOptions>(section.Key, options => section.Bind(options));
+            context.Services.AddKeyedScoped<IPrimitiveEventQuery>(section.Key, (serviceProvider, _) =>
+                new MyPrimitiveEventQuery(serviceProvider.GetRequiredService<IOptionsMonitor<MyOptions>>().Get(section.Key)));
+        }
+    }
+}
+```
+
 ## Related Projects
 
-- **`Shuttle.Recall.WebApi`** (in this repository) and **`Shuttle.Recall.Vue`** (a separate repository): an authenticated, permissioned REST API (built on `Shuttle.Access`) and matching Vue 3/Vuetify admin UI for searching and pruning a SQL Server-backed event store — a reference example of an end-to-end deployment.
+- **`Shuttle.Recall.WebApi`** (in this repository) and **`Shuttle.Recall.Vue`** (a separate repository): an authenticated, permissioned REST API (built on `Shuttle.Access`) and matching Vue 3/Vuetify admin UI for searching and pruning event stores — a reference example of an end-to-end deployment (see [Web API](#web-api)).
 - **`Shuttle.Recall.Samples`** (a separate repository): sample applications demonstrating event sourcing and projections.
 
 # Documentation

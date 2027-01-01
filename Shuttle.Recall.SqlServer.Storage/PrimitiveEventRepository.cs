@@ -54,8 +54,10 @@ ORDER BY
         return result;
     }
 
-    public async Task RemoveAsync(Query.PrimitiveEvent.Specification specification, CancellationToken cancellationToken = default)
+    public async Task<int> RemoveAsync(Query.PrimitiveEvent.Specification specification, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(specification);
+
         var eventTypeIds = new List<Guid>();
 
         foreach (var eventType in specification.EventTypes)
@@ -63,8 +65,20 @@ ORDER BY
             eventTypeIds.Add(await eventTypeRepository.GetIdAsync(eventType, cancellationToken));
         }
 
+        var eventsRemoved = new SqlParameter("@EventsRemoved", SqlDbType.Int) { Direction = ParameterDirection.Output };
+
+        // the transaction is nested when there already is one, in which case the outer transaction determines the outcome
         await dbContext.Database.ExecuteSqlRawAsync(@$"
-DELETE FROM [{schemaAccessor.Schema}].[PrimitiveEvent]
+SET XACT_ABORT ON;
+
+DECLARE @Removed TABLE ([Id] UNIQUEIDENTIFIER NOT NULL);
+
+BEGIN TRANSACTION;
+
+DELETE
+    es
+OUTPUT
+    DELETED.[Id] INTO @Removed
 FROM 
 	[{schemaAccessor.Schema}].[PrimitiveEvent] es
 WHERE 
@@ -92,20 +106,37 @@ AND
 {(
     !specification.HasVersions
         ? string.Empty
-        : $"AND es.[Version] IN ({string.Join(",", specification.Versions).ToArray()})"
+        : $"AND es.[Version] IN ({string.Join(",", specification.Versions)})"
 )}
 {(
     !specification.HasSequenceNumbers
         ? string.Empty
         : $"AND es.SequenceNumber IN ({string.Join(",", specification.SequenceNumbers)})"
-)}
+)};
+
+SET @EventsRemoved = @@ROWCOUNT;
+
+-- unique keys belonging to aggregates that no longer have any events are released
+DELETE
+    ik
+FROM
+    [{schemaAccessor.Schema}].[IdKey] ik
+WHERE
+    ik.[Id] IN (SELECT [Id] FROM @Removed)
+AND
+    NOT EXISTS (SELECT NULL FROM [{schemaAccessor.Schema}].[PrimitiveEvent] pe WITH (HOLDLOCK) WHERE pe.[Id] = ik.[Id]);
+
+COMMIT TRANSACTION;
 ",
             [
+                eventsRemoved,
                 new SqlParameter("@SequenceNumberStart", specification.SequenceNumberStart),
                 new SqlParameter("@SequenceNumberEnd", specification.SequenceNumberEnd)
             ],
             cancellationToken
         );
+
+        return (int)eventsRemoved.Value;
     }
 
     public async Task RewriteAsync(IEnumerable<PrimitiveEvent> primitiveEvents, CancellationToken cancellationToken = default)

@@ -61,6 +61,15 @@ namespace Shuttle.Recall.SqlServer.EventProcessing {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to There is no connection string with name &apos;{0}&apos;, which has been specified for the &apos;{1}&apos; event store..
+        /// </summary>
+        public static string ConnectionStringNameException {
+            get {
+                return ResourceManager.GetString("ConnectionStringNameException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to No &apos;SqlServerEventProcessingOptions.ConnectionString&apos; has been specified..
         /// </summary>
         public static string ConnectionStringOptionException {
@@ -97,20 +106,20 @@ namespace Shuttle.Recall.SqlServer.EventProcessing {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Could not find a projection matching the specified criteria..
-        /// </summary>
-        public static string ProjectionSearchException {
-            get {
-                return ResourceManager.GetString("ProjectionSearchException", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to The projection event service must be of type &apos;{0}&apos;; instead found type &apos;{1}&apos;..
         /// </summary>
         public static string ProjectionServiceTypeException {
             get {
                 return ResourceManager.GetString("ProjectionServiceTypeException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Projection table name &apos;{0}&apos; is not valid..
+        /// </summary>
+        public static string ProjectionTableNameException {
+            get {
+                return ResourceManager.GetString("ProjectionTableNameException", resourceCulture);
             }
         }
         

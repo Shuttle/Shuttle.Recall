@@ -66,7 +66,7 @@ ELSE
         return (int)(await command.ExecuteScalarAsync(cancellationToken) ?? 0) == 1;
     }
 
-    public async ValueTask<Query.Projection> SearchAsync(Query.Projection.Specification specification, CancellationToken cancellationToken = default)
+    public async ValueTask<IEnumerable<Query.Projection>> SearchAsync(Query.Projection.Specification specification, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(specification);
 
@@ -77,7 +77,7 @@ ELSE
         command.Transaction = dbContext.Database.CurrentTransaction?.GetDbTransaction();
 
         command.CommandText = $@"
-SELECT TOP (1)
+SELECT {(specification.MaximumRows > 0 ? $"TOP {specification.MaximumRows}" : string.Empty)}
     [Name],
     [SequenceNumber],
     [FailureCount],
@@ -108,7 +108,6 @@ AND
     (@Deferred = 0 AND [DeferredUntil] IS NULL)
 )
 ORDER BY
-    [SequenceNumber],
     [Name]
 ";
 
@@ -124,19 +123,21 @@ ORDER BY
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
-        if (!await reader.ReadAsync(cancellationToken))
+        var result = new List<Query.Projection>();
+
+        while (await reader.ReadAsync(cancellationToken))
         {
-            throw new ApplicationException(Resources.ProjectionSearchException);
+            result.Add(new()
+            {
+                Name = reader.GetString(0),
+                SequenceNumber = reader.GetInt64(1),
+                FailureCount = reader.GetInt32(2),
+                DeferredUntil = reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3),
+                FailureMessage = reader.IsDBNull(4) ? null : reader.GetString(4)
+            });
         }
 
-        return new()
-        {
-            Name = reader.GetString(0),
-            SequenceNumber = reader.GetInt64(1),
-            FailureCount = reader.GetInt32(2),
-            DeferredUntil = reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3),
-            FailureMessage = reader.IsDBNull(4) ? null : reader.GetString(4)
-        };
+        return result;
     }
 
     public async ValueTask<Query.Projection?> GetPendingAsync(CancellationToken cancellationToken = default)

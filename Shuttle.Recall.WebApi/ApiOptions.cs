@@ -8,8 +8,11 @@ public class ApiOptions
 
     public class EventStoreOptions
     {
-        public string ConnectionString { get; set; } = string.Empty;
+        /// <summary>
+        ///     The name of the event store in the options of the plugin that provides access to it, which is case-sensitive.
+        /// </summary>
         public string Name { get; set; } = string.Empty;
+
         public string Permission { get; set; } = string.Empty;
 
         /// <summary>
@@ -17,7 +20,5 @@ public class ApiOptions
         ///     projections.  These may be cleared when rebuilding projections and are cleared in the order listed.
         /// </summary>
         public List<string> ProjectionTables { get; set; } = [];
-
-        public string Schema { get; set; } = "dbo";
     }
 }

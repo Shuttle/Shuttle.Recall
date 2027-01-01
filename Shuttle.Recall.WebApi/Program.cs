@@ -1,11 +1,9 @@
-using System.Data.Common;
 using Asp.Versioning;
-using Microsoft.Data.SqlClient;
 using Scalar.AspNetCore;
 using Serilog;
 using Shuttle.Access.AspNetCore;
-using Shuttle.Recall.SqlServer.EventProcessing;
-using Shuttle.Recall.SqlServer.Storage;
+using Shuttle.Plugins;
+using Shuttle.Serialization;
 
 namespace Shuttle.Recall.WebApi;
 
@@ -13,8 +11,6 @@ public class Program
 {
     public static void Main(string[] args)
     {
-        DbProviderFactories.RegisterFactory("Microsoft.Data.SqlClient", SqlClientFactory.Instance);
-
         Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
 
         var configurationFolder = Environment.GetEnvironmentVariable("CONFIGURATION_FOLDER");
@@ -61,8 +57,7 @@ public class Program
             .AddHttpContextAccessor()
             .Configure<ApiOptions>(configuration.GetSection(ApiOptions.SectionName))
             .AddScoped<IEventStoreContext, EventStoreContext>()
-            .AddScoped<IPrimitiveEventQuery, PrimitiveEventQuery>()
-            .AddScoped<IEventStoreRebuilder, EventStoreRebuilder>()
+            .AddJsonSerializer()
             .AddLogging(builder =>
             {
                 builder.AddSerilog();
@@ -92,26 +87,13 @@ public class Program
                 });
             });
 
+        // The event stores are accessed using plugins, so that no storage implementation has to be referenced.
         webApplicationBuilder.Services
-            .AddRecall(options =>
+            .AddPlugins(configuration, options =>
             {
-                configuration.GetSection(RecallOptions.SectionName).Bind(options);
-            })
-            .UseSqlServerEventStorage(options =>
-            {
-                configuration.GetSection(SqlServerStorageOptions.SectionName).Bind(options);
-
-                if (string.IsNullOrWhiteSpace(options.ConnectionString))
-                {
-                    // No connection string is configured statically: the event store is selected per
-                    // request from the `Shuttle-Recall-Event-Store` header (see EventStoreContext) and
-                    // applied via SqlServerStorageDbContext.SetConnectionString(). This placeholder only
-                    // satisfies SqlServerStorageOptionsValidator at startup and is never actually used.
-                    options.ConnectionString = "Server=.";
-                    options.ConfigureDatabase = false;
-                }
-            })
-            .UseSqlServerEventProcessing();
+                options.PluginFolder = Environment.GetEnvironmentVariable("PLUGINS_FOLDER") ?? options.PluginFolder;
+                options.SettingsFolder = configurationFolder;
+            });
 
         var app = webApplicationBuilder.Build();
 

@@ -15,6 +15,10 @@ public class EventType
     public class Specification
     {
         private readonly List<Guid> _ids = [];
+
+        public bool HasIds => _ids.Any();
+        public IEnumerable<Guid> Ids => _ids.AsReadOnly();
+        public int MaximumRows { get; private set; }
         public string TypeNameMatch { get; private set; } = string.Empty;
 
         public Specification AddId(Guid id)
@@ -36,6 +40,12 @@ public class EventType
                 AddId(id);
             }
 
+            return this;
+        }
+
+        public Specification WithMaximumRows(int maximumRows)
+        {
+            MaximumRows = maximumRows;
             return this;
         }
 

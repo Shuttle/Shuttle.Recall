@@ -23,6 +23,7 @@ public static class RecallBuilderExtensions
             services.AddScoped<ISqlServerStorageSchemaAccessor, SqlServerStorageSchemaAccessor>();
             services.AddScoped<IPrimitiveEventQuery, PrimitiveEventQuery>();
             services.AddScoped<IPrimitiveEventRepository, PrimitiveEventRepository>();
+            services.AddScoped<IEventTypeQuery, EventTypeQuery>();
             services.AddScoped<IEventTypeRepository, EventTypeRepository>();
             services.AddScoped<IIdKeyRepository, IdKeyRepository>();
             services.AddSingleton<IIdKeyHashingService, IdKeyHashingService>();

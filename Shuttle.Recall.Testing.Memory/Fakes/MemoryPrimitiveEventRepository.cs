@@ -8,12 +8,18 @@ public class MemoryPrimitiveEventRepository(IPrimitiveEventStore primitiveEventS
     private readonly IPrimitiveEventStore _primitiveEventStore = Guard.AgainstNull(primitiveEventStore);
 
 
-    public async Task RemoveAsync(Query.PrimitiveEvent.Specification specification, CancellationToken cancellationToken = default)
+    public async Task<int> RemoveAsync(Query.PrimitiveEvent.Specification specification, CancellationToken cancellationToken = default)
     {
+        var result = 0;
+
         foreach (var id in specification.Ids)
         {
+            result += (await GetAsync(id, cancellationToken)).Count();
+
             await _primitiveEventStore.RemoveAggregateAsync(id);
         }
+
+        return result;
     }
 
     public async Task RewriteAsync(IEnumerable<PrimitiveEvent> primitiveEvents, CancellationToken cancellationToken = default)

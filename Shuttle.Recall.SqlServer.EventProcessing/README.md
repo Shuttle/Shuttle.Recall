@@ -78,3 +78,37 @@ Alternatively, you can let the library create the structures by setting `SqlServ
 When a projection is configured for immediate consistency (see the `Shuttle.Recall` documentation's `EventProcessingOptions.ImmediateConsistency` options), this package tracks each event that a projection has already handled immediately in an `ImmediateProjectionEvent` table, via `IImmediateProjectionEventRepository`. This allows the eventual event processor to skip re-invoking that projection's handler for an event it has already handled immediately, while still advancing the projection's checkpoint over it.
 
 This package provides `SequentialProjectionEventService`, a Sql Server-backed implementation of `Shuttle.Recall`'s `IProjectionEventService`, which drives retrieval, acknowledgement, and deferral of projection events against the `PrimitiveEvent`/`Projection`/`ImmediateProjectionEvent` tables.
+
+## Loading as a plugin
+
+An application, such as the `Shuttle.Recall.WebApi`, can load this package at runtime, without referencing it, by using [Shuttle.Plugins](https://github.com/Shuttle/Shuttle.PlugIns). The event stores are then specified in a `Shuttle.Recall.SqlServer.EventProcessing.settings.json` file, where each child of `Options` is the name of an event store:
+
+```json
+{
+  "Options": {
+    "Access": {
+      "ConnectionString": "connection-string",
+      "Schema": "access"
+    },
+    "Orders": {
+      "ConnectionStringName": "Orders"
+    }
+  }
+}
+```
+
+The options of each event store are `ConnectionString`, `Schema`, and `CommandTimeout` of the `SqlServerStorageOptions`. The `ConnectionStringName` is the name of a connection string in the `ConnectionStrings` section of the application's configuration, which is used when there is no `ConnectionString`.
+
+Any option may be overridden, or added, in the configuration of the application, e.g. to keep a connection string in the user secrets:
+
+```text
+Shuttle:Plugins:Shuttle.Recall.SqlServer.EventProcessing:Options:Access:ConnectionString
+```
+
+The queries, repositories, and `IEventStoreRebuilder` of each event store are registered as keyed services that use the name of the event store as the key:
+
+```c#
+var projectionQuery = serviceProvider.GetRequiredKeyedService<IProjectionQuery>("Access");
+```
+
+The plugin only provides access to event stores: it does not process events, and does not create any database structures.

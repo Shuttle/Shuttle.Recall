@@ -1,10 +1,8 @@
-﻿using System.Text;
+using System.Text;
 using Asp.Versioning;
 using Asp.Versioning.Builder;
-using Microsoft.EntityFrameworkCore;
 using Shuttle.Access.AspNetCore;
 using Shuttle.Contract;
-using Shuttle.Recall.SqlServer.Storage;
 using Shuttle.Recall.WebApi.Contracts.v1;
 using Shuttle.Serialization;
 
@@ -33,31 +31,28 @@ public static class EventEndpoints
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 
+        app.MapPost("/events/remove-from", PostRemoveFrom)
+            .WithTags("Events")
+            .WithApiVersionSet(versionSet)
+            .MapToApiVersion(apiVersion1);
+
         return app;
     }
 
-    private static async Task<IResult> PostDelete(ISessionContext sessionContext, IEventStoreContext eventStoreContext, ISqlServerStorageSchemaAccessor schemaAccessor, SqlServerStorageDbContext dbContext, IPrimitiveEventRepository primitiveEventRepository, Contracts.v1.PrimitiveEvent.Specification model)
+    private static async Task<IResult> PostDelete(ISessionContext sessionContext, IEventStoreContext eventStoreContext, Contracts.v1.PrimitiveEvent.Specification model, CancellationToken cancellationToken)
     {
         Guard.AgainstNull(sessionContext);
         Guard.AgainstNull(eventStoreContext);
-        Guard.AgainstNull(schemaAccessor);
-        Guard.AgainstNull(dbContext);
-        Guard.AgainstNull(primitiveEventRepository);
 
         if (!eventStoreContext.HasAccess(sessionContext))
         {
             return Results.Ok(new EventStoreResponse<Event>());
         }
 
-        var exception = eventStoreContext.ValidateEventStore();
-
-        if (exception != null)
+        if (!eventStoreContext.TryGetService<IPrimitiveEventRepository>(out var primitiveEventRepository, out var exception))
         {
             return Results.Ok(new EventStoreResponse<Event> { Exception = exception });
         }
-
-        dbContext.Database.SetConnectionString(eventStoreContext.EventStore.ConnectionString);
-        schemaAccessor.Schema = eventStoreContext.EventStore.Schema;
 
         if (model.SequenceNumbers.Count == 0)
         {
@@ -66,39 +61,29 @@ public static class EventEndpoints
 
         var specification = new Query.PrimitiveEvent.Specification().AddSequenceNumbers(model.SequenceNumbers);
 
-        await primitiveEventRepository.RemoveAsync(specification);
+        await primitiveEventRepository.RemoveAsync(specification, cancellationToken);
 
         return Results.Ok();
     }
 
-    private static async Task<IResult> PostRebuild(ISessionContext sessionContext, IEventStoreContext eventStoreContext, ISqlServerStorageSchemaAccessor schemaAccessor, SqlServerStorageDbContext dbContext, IEventStoreRebuilder eventStoreRebuilder, Rebuild model, CancellationToken cancellationToken)
+    private static async Task<IResult> PostRebuild(ISessionContext sessionContext, IEventStoreContext eventStoreContext, Rebuild model, CancellationToken cancellationToken)
     {
         Guard.AgainstNull(sessionContext);
         Guard.AgainstNull(eventStoreContext);
-        Guard.AgainstNull(schemaAccessor);
-        Guard.AgainstNull(dbContext);
-        Guard.AgainstNull(eventStoreRebuilder);
 
         if (!eventStoreContext.HasAccess(sessionContext))
         {
             return Results.Ok(new EventStoreResponse<Rebuild.Result>());
         }
 
-        var exception = eventStoreContext.ValidateEventStore();
-
-        if (exception != null)
+        if (!eventStoreContext.TryGetService<IEventStoreRebuilder>(out var eventStoreRebuilder, out var exception))
         {
             return Results.Ok(new EventStoreResponse<Rebuild.Result> { Exception = exception });
         }
 
-        if (model.SequenceNumberFromInclusive is < 1)
+        if (model.ProjectionTables.Count == 0 && model.ProjectionNames.Count == 0)
         {
-            return Results.BadRequest("The sequence number from which to remove events must be greater than zero.");
-        }
-
-        if (!model.SequenceNumberFromInclusive.HasValue && model.ProjectionTables.Count == 0 && model.ProjectionNames.Count == 0)
-        {
-            return Results.BadRequest("No sequence number, projection tables, or projections have been specified.");
+            return Results.BadRequest("No projection tables or projections have been specified.");
         }
 
         var unknownProjectionTables = model.ProjectionTables
@@ -110,22 +95,66 @@ public static class EventEndpoints
             return Results.BadRequest($"The following projection tables have not been configured for the '{eventStoreContext.EventStore.Name}' event store: {string.Join(", ", unknownProjectionTables)}");
         }
 
-        dbContext.Database.SetConnectionString(eventStoreContext.EventStore.ConnectionString);
-        schemaAccessor.Schema = eventStoreContext.EventStore.Schema;
+        var result = await eventStoreRebuilder.RebuildAsync(new()
+        {
+            ProjectionNames = model.ProjectionNames,
+            // the configured names are used, and are cleared in the order in which they have been configured
+            ProjectionTables = eventStoreContext.EventStore.ProjectionTables.Where(name => model.ProjectionTables.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList()
+        }, cancellationToken);
 
-        var result = await eventStoreRebuilder.RebuildAsync(eventStoreContext.EventStore, model, cancellationToken);
-
-        return Results.Ok(new EventStoreResponse<Rebuild.Result> { Items = [result] });
+        return Results.Ok(new EventStoreResponse<Rebuild.Result>
+        {
+            Items =
+            [
+                new()
+                {
+                    ProjectionsReset = result.ProjectionsReset,
+                    ProjectionTableRowsRemoved = result.ProjectionTableRowsRemoved
+                }
+            ]
+        });
     }
 
-    private static async Task<IResult> PostSearch(IConfiguration configuration, ISessionContext sessionContext, IEventStoreContext eventStoreContext, ISqlServerStorageSchemaAccessor schemaAccessor, SqlServerStorageDbContext dbContext, IPrimitiveEventQuery primitiveEventQuery, ISerializer serializer, Contracts.v1.PrimitiveEvent.Specification model)
+    private static async Task<IResult> PostRemoveFrom(ISessionContext sessionContext, IEventStoreContext eventStoreContext, RemoveEvents model, CancellationToken cancellationToken)
     {
-        Guard.AgainstNull(configuration);
         Guard.AgainstNull(sessionContext);
         Guard.AgainstNull(eventStoreContext);
-        Guard.AgainstNull(schemaAccessor);
-        Guard.AgainstNull(dbContext);
-        Guard.AgainstNull(primitiveEventQuery);
+
+        if (!eventStoreContext.HasAccess(sessionContext))
+        {
+            return Results.Ok(new EventStoreResponse<int>());
+        }
+
+        if (!eventStoreContext.TryGetService<IPrimitiveEventRepository>(out var primitiveEventRepository, out var exception) ||
+            !eventStoreContext.TryGetService<IProjectionQuery>(out var projectionQuery, out exception) ||
+            !eventStoreContext.TryGetService<IProjectionRepository>(out var projectionRepository, out exception))
+        {
+            return Results.Ok(new EventStoreResponse<int> { Exception = exception });
+        }
+
+        if (model.SequenceNumberFromInclusive < 1)
+        {
+            return Results.BadRequest("The sequence number from which to remove events must be greater than zero.");
+        }
+
+        var eventsRemoved = await primitiveEventRepository.RemoveAsync(new Query.PrimitiveEvent.Specification().WithSequenceNumberStart(model.SequenceNumberFromInclusive), cancellationToken);
+
+        // the sequence numbers are used again, so projections that are ahead would skip the events that are sequenced next
+        foreach (var projection in await projectionQuery.SearchAsync(new Query.Projection.Specification().WithSequenceNumberStart(model.SequenceNumberFromInclusive), cancellationToken))
+        {
+            await projectionRepository.SaveAsync(new(projection.Name, model.SequenceNumberFromInclusive - 1, projection.FailureCount, projection.DeferredUntil, projection.FailureMessage), cancellationToken);
+        }
+
+        return Results.Ok(new EventStoreResponse<int>
+        {
+            Items = [eventsRemoved]
+        });
+    }
+
+    private static async Task<IResult> PostSearch(ISessionContext sessionContext, IEventStoreContext eventStoreContext, ISerializer serializer, Contracts.v1.PrimitiveEvent.Specification model, CancellationToken cancellationToken)
+    {
+        Guard.AgainstNull(sessionContext);
+        Guard.AgainstNull(eventStoreContext);
         Guard.AgainstNull(serializer);
 
         if (!eventStoreContext.HasAccess(sessionContext))
@@ -133,15 +162,10 @@ public static class EventEndpoints
             return Results.Ok(new EventStoreResponse<Event>());
         }
 
-        var exception = eventStoreContext.ValidateEventStore();
-
-        if (exception != null)
+        if (!eventStoreContext.TryGetService<IPrimitiveEventQuery>(out var primitiveEventQuery, out var exception))
         {
             return Results.Ok(new EventStoreResponse<Event> { Exception = exception });
         }
-
-        dbContext.Database.SetConnectionString(eventStoreContext.EventStore.ConnectionString);
-        schemaAccessor.Schema = eventStoreContext.EventStore.Schema;
 
         var maximumRows = model.MaximumRows;
 
@@ -163,7 +187,7 @@ public static class EventEndpoints
             specification.AddEventType(eventTypeName);
         }
 
-        var primitiveEvents = await primitiveEventQuery.SearchAsync(specification);
+        var primitiveEvents = await primitiveEventQuery.SearchAsync(specification, cancellationToken);
 
         var result = new List<Event>();
 

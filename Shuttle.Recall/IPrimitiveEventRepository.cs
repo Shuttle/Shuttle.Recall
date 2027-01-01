@@ -3,7 +3,14 @@
 public interface IPrimitiveEventRepository
 {
     Task<IEnumerable<PrimitiveEvent>> GetAsync(Guid id, CancellationToken cancellationToken = default);
-    Task RemoveAsync(Query.PrimitiveEvent.Specification specification, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Permanently removes the primitive events that match the specification, along with any unique keys of the aggregates
+    ///     that no longer have any events.  Projections are not changed; since the sequence numbers of the most recent events
+    ///     may be used again once removed, projections that have processed them have to be moved back.
+    /// </summary>
+    /// <returns>The number of primitive events that were removed.</returns>
+    Task<int> RemoveAsync(Query.PrimitiveEvent.Specification specification, CancellationToken cancellationToken = default);
 
     /// <summary>
     ///     Replaces the `EventEnvelope` of primitive events that have already been saved.  This changes history and should

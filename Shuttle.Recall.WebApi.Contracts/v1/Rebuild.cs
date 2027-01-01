@@ -1,5 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace Shuttle.Recall.WebApi.Contracts.v1;
 
+// A request that still contains a sequence number, from which events used to be removed, is rejected rather than ignored.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public class Rebuild
 {
     /// <summary>
@@ -12,16 +16,8 @@ public class Rebuild
     /// </summary>
     public List<string> ProjectionTables { get; set; } = [];
 
-    /// <summary>
-    ///     All sequenced events with a sequence number greater than or equal to this value are removed.  When `null` no events
-    ///     are removed.
-    /// </summary>
-    public long? SequenceNumberFromInclusive { get; set; }
-
     public class Result
     {
-        public int EventsRemoved { get; set; }
-        public int IdKeysRemoved { get; set; }
         public Dictionary<string, int> ProjectionTableRowsRemoved { get; set; } = [];
         public int ProjectionsReset { get; set; }
     }

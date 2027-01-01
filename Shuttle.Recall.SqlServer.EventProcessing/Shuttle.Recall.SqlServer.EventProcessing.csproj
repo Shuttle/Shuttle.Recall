@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+    <PackageReference Include="Shuttle.Plugins" Version="1.0.0-rc.1" />
     <ProjectReference Include="..\Shuttle.Recall\Shuttle.Recall.csproj" />
     <ProjectReference Include="..\Shuttle.Recall.SqlServer.Storage\Shuttle.Recall.SqlServer.Storage.csproj" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />

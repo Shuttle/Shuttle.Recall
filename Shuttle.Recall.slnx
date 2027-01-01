@@ -12,6 +12,7 @@
   </Folder>
   <Folder Name="/WebApi/">
     <Project Path="Shuttle.Recall.WebApi/Shuttle.Recall.WebApi.csproj" />
+    <Project Path="Shuttle.Recall.WebApi.Tests/Shuttle.Recall.WebApi.Tests.csproj" />
     <Project Path="Shuttle.Recall.WebApi.Contracts/Shuttle.Recall.WebApi.Contracts.csproj" />
   </Folder>
   <Folder Name="/Testing/">

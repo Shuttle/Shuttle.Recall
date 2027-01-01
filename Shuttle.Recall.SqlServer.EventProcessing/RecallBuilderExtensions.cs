@@ -19,6 +19,7 @@ public static class RecallBuilderExtensions
             services.AddScoped<IProjectionQuery>(sp => sp.GetRequiredService<ProjectionQuery>());
             services.AddScoped<IProjectionEligibilityQuery>(sp => sp.GetRequiredService<ProjectionQuery>());
             services.AddScoped<IProjectionRepository, ProjectionRepository>();
+            services.AddScoped<IEventStoreRebuilder, EventStoreRebuilder>();
             services.AddScoped<IImmediateProjectionEventRepository, ImmediateProjectionEventRepository>();
             services.AddScoped<IProjectionEventService, SequentialProjectionEventService>();
             services.AddSingleton<ISequentialProjectionEventServiceContext, SequentialProjectionEventServiceContext>();

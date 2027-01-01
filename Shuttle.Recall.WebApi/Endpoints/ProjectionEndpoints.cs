@@ -1,11 +1,7 @@
-using System.Data;
 using Asp.Versioning;
 using Asp.Versioning.Builder;
-using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
 using Shuttle.Access.AspNetCore;
 using Shuttle.Contract;
-using Shuttle.Recall.SqlServer.Storage;
 using Shuttle.Recall.WebApi.Contracts.v1;
 
 namespace Shuttle.Recall.WebApi;
@@ -34,12 +30,10 @@ public static class ProjectionEndpoints
         return app;
     }
 
-    private static async Task<IResult> PostClearDeferred(ISqlServerStorageSchemaAccessor schemaAccessor, ISessionContext sessionContext, IEventStoreContext eventStoreContext, SqlServerStorageDbContext dbContext, ClearDeferred model, CancellationToken cancellationToken)
+    private static async Task<IResult> PostClearDeferred(ISessionContext sessionContext, IEventStoreContext eventStoreContext, ClearDeferred model, CancellationToken cancellationToken)
     {
         Guard.AgainstNull(sessionContext);
         Guard.AgainstNull(eventStoreContext);
-        Guard.AgainstNull(schemaAccessor);
-        Guard.AgainstNull(dbContext);
         Guard.AgainstNull(model);
 
         if (!eventStoreContext.HasAccess(sessionContext))
@@ -47,44 +41,14 @@ public static class ProjectionEndpoints
             return Results.Ok(new EventStoreResponse<int>());
         }
 
-        var exception = eventStoreContext.ValidateEventStore();
-
-        if (exception != null)
+        if (!eventStoreContext.TryGetService<IProjectionRepository>(out var projectionRepository, out var exception))
         {
             return Results.Ok(new EventStoreResponse<int> { Exception = exception });
         }
 
-        dbContext.Database.SetConnectionString(eventStoreContext.EventStore.ConnectionString);
-        schemaAccessor.Schema = eventStoreContext.EventStore.Schema;
-
-        var connection = dbContext.Database.GetDbConnection();
-
-        await using var command = connection.CreateCommand();
-
         var names = model.Names.Where(name => !string.IsNullOrWhiteSpace(name)).Distinct().ToList();
-        var nameParameters = names.Select((_, index) => $"@Name{index}").ToList();
 
-        command.CommandText = $@"
-UPDATE
-    [{schemaAccessor.Schema}].[Projection]
-SET
-    [DeferredUntil] = NULL
-WHERE
-    [DeferredUntil] IS NOT NULL
-{(names.Count > 0 ? $"AND [Name] IN ({string.Join(", ", nameParameters)})" : string.Empty)}
-";
-
-        for (var index = 0; index < names.Count; index++)
-        {
-            command.Parameters.Add(new SqlParameter(nameParameters[index], names[index]));
-        }
-
-        if (connection.State != ConnectionState.Open)
-        {
-            await connection.OpenAsync(cancellationToken);
-        }
-
-        var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
+        var rowsAffected = await projectionRepository.ClearDeferredAsync(names, cancellationToken);
 
         return Results.Ok(new EventStoreResponse<int>
         {
@@ -92,21 +56,17 @@ WHERE
         });
     }
 
-    private static async Task<IResult> PostSave(ISqlServerStorageSchemaAccessor schemaAccessor, ISessionContext sessionContext, IEventStoreContext eventStoreContext, SqlServerStorageDbContext dbContext, Contracts.v1.Projection model, CancellationToken cancellationToken)
+    private static async Task<IResult> PostSave(ISessionContext sessionContext, IEventStoreContext eventStoreContext, Contracts.v1.Projection model, CancellationToken cancellationToken)
     {
         Guard.AgainstNull(sessionContext);
         Guard.AgainstNull(eventStoreContext);
-        Guard.AgainstNull(schemaAccessor);
-        Guard.AgainstNull(dbContext);
 
         if (!eventStoreContext.HasAccess(sessionContext))
         {
             return Results.Ok(new EventStoreResponse<Contracts.v1.Projection>());
         }
 
-        var exception = eventStoreContext.ValidateEventStore();
-
-        if (exception != null)
+        if (!eventStoreContext.TryGetService<IProjectionQuery>(out var projectionQuery, out var exception) || !eventStoreContext.TryGetService<IProjectionRepository>(out var projectionRepository, out exception))
         {
             return Results.Ok(new EventStoreResponse<Contracts.v1.Projection> { Exception = exception });
         }
@@ -126,128 +86,61 @@ WHERE
             return Results.BadRequest("The failure count may not be a negative value.");
         }
 
-        dbContext.Database.SetConnectionString(eventStoreContext.EventStore.ConnectionString);
-        schemaAccessor.Schema = eventStoreContext.EventStore.Schema;
+        // The repository ignores a projection that does not exist.
+        var projection = (await projectionQuery.SearchAsync(new(), cancellationToken)).FirstOrDefault(item => string.Equals(item.Name, model.Name, StringComparison.OrdinalIgnoreCase));
 
-        var connection = dbContext.Database.GetDbConnection();
-
-        await using var command = connection.CreateCommand();
-
-        command.CommandText = $@"
-UPDATE
-    [{schemaAccessor.Schema}].[Projection]
-SET
-    [SequenceNumber] = @SequenceNumber,
-    [FailureCount] = @FailureCount,
-    [DeferredUntil] = @DeferredUntil,
-    [FailureMessage] = @FailureMessage
-WHERE
-    [Name] = @Name
-";
-
-        command.Parameters.Add(new SqlParameter("@Name", model.Name));
-        command.Parameters.Add(new SqlParameter("@SequenceNumber", model.SequenceNumber));
-        command.Parameters.Add(new SqlParameter("@FailureCount", model.FailureCount));
-        command.Parameters.Add(new SqlParameter("@DeferredUntil", (object?)model.DeferredUntil ?? DBNull.Value));
-        command.Parameters.Add(new SqlParameter("@FailureMessage", (object?)model.FailureMessage ?? DBNull.Value));
-
-        if (connection.State != ConnectionState.Open)
-        {
-            await connection.OpenAsync(cancellationToken);
-        }
-
-        var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
-
-        if (rowsAffected == 0)
+        if (projection == null)
         {
             return Results.NotFound($"No projection named '{model.Name}' could be found.");
         }
 
+        await projectionRepository.SaveAsync(new(projection.Name, model.SequenceNumber, model.FailureCount, model.DeferredUntil, model.FailureMessage), cancellationToken);
+
         return Results.Ok();
     }
 
-    private static async Task<IResult> PostSearch(ISqlServerStorageSchemaAccessor schemaAccessor, ISessionContext sessionContext, IEventStoreContext eventStoreContext, SqlServerStorageDbContext dbContext, Contracts.v1.Projection.Specification specification, CancellationToken cancellationToken)
+    private static async Task<IResult> PostSearch(ISessionContext sessionContext, IEventStoreContext eventStoreContext, Contracts.v1.Projection.Specification model, CancellationToken cancellationToken)
     {
         Guard.AgainstNull(sessionContext);
         Guard.AgainstNull(eventStoreContext);
-        Guard.AgainstNull(schemaAccessor);
-        Guard.AgainstNull(dbContext);
 
         if (!eventStoreContext.HasAccess(sessionContext))
         {
             return Results.Ok(new EventStoreResponse<Contracts.v1.Projection>());
         }
 
-        var exception = eventStoreContext.ValidateEventStore();
-
-        if (exception != null)
+        if (!eventStoreContext.TryGetService<IProjectionQuery>(out var projectionQuery, out var exception))
         {
             return Results.Ok(new EventStoreResponse<Contracts.v1.Projection> { Exception = exception });
         }
 
-        dbContext.Database.SetConnectionString(eventStoreContext.EventStore.ConnectionString);
-        schemaAccessor.Schema = eventStoreContext.EventStore.Schema;
+        var specification = new Query.Projection.Specification()
+            .WithFailureCountStart(model.FailureCountStart)
+            .WithMaximumRows(model.MaximumRows)
+            .WithSequenceNumberStart(model.SequenceNumberStart);
 
-        var connection = dbContext.Database.GetDbConnection();
-
-        await using var command = connection.CreateCommand();
-
-        command.CommandText = $@"
-SELECT {(specification.MaximumRows > 0 ? $"TOP {specification.MaximumRows}" : string.Empty)}
-    [Name],
-    [SequenceNumber],
-    [FailureCount],
-    [DeferredUntil],
-    [FailureMessage]
-FROM
-    [{schemaAccessor.Schema}].[Projection]
-WHERE
-    [Name] LIKE '%' + @NameMatch + '%'
-AND
-    [FailureCount] >= @FailureCountStart
-AND
-    [SequenceNumber] >= @SequenceNumberStart
-AND
-(
-    @Deferred IS NULL
-    OR
-    (@Deferred = 1 AND [DeferredUntil] IS NOT NULL)
-    OR
-    (@Deferred = 0 AND [DeferredUntil] IS NULL)
-)
-ORDER BY
-    [Name]
-";
-
-        command.Parameters.Add(new SqlParameter("@NameMatch", specification.NameMatch));
-        command.Parameters.Add(new SqlParameter("@FailureCountStart", specification.FailureCountStart));
-        command.Parameters.Add(new SqlParameter("@SequenceNumberStart", specification.SequenceNumberStart));
-        command.Parameters.Add(new SqlParameter("@Deferred", (object?)specification.Deferred ?? DBNull.Value));
-
-        if (connection.State != ConnectionState.Open)
+        if (!string.IsNullOrWhiteSpace(model.NameMatch))
         {
-            await connection.OpenAsync(cancellationToken);
+            specification.WithNameMatch(model.NameMatch);
         }
 
-        List<Contracts.v1.Projection> result = [];
-
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-
-        while (await reader.ReadAsync(cancellationToken))
+        if (model.Deferred.HasValue)
         {
-            result.Add(new()
-            {
-                Name = reader.GetString(0),
-                SequenceNumber = reader.GetInt64(1),
-                FailureCount = reader.GetInt32(2),
-                DeferredUntil = reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3),
-                FailureMessage = reader.IsDBNull(4) ? null : reader.GetString(4)
-            });
+            specification.WithDeferred(model.Deferred.Value);
         }
+
+        var projections = await projectionQuery.SearchAsync(specification, cancellationToken);
 
         return Results.Ok(new EventStoreResponse<Contracts.v1.Projection>
         {
-            Items = result
+            Items = projections.Select(projection => new Contracts.v1.Projection
+            {
+                Name = projection.Name,
+                SequenceNumber = projection.SequenceNumber,
+                FailureCount = projection.FailureCount,
+                DeferredUntil = projection.DeferredUntil,
+                FailureMessage = projection.FailureMessage
+            }).ToList()
         });
     }
 }

@@ -9,7 +9,8 @@
       "applicationUrl": "http://localhost:5077",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "CONFIGURATION_FOLDER": "."
+        "CONFIGURATION_FOLDER": ".",
+        "PLUGINS_FOLDER": "../../../../plugins"
       }
     }
   }
