@@ -192,7 +192,7 @@ public static class EventEndpoints
 
             using (var ms = new MemoryStream(primitiveEvent.EventEnvelope))
             {
-                eventEnvelope = (EventEnvelope)await serializer.DeserializeAsync(EventEnvelopeType, ms);
+                eventEnvelope = (EventEnvelope)await serializer.DeserializeAsync(EventEnvelopeType, ms, cancellationToken);
             }
 
             result.Add(new() { PrimitiveEvent = primitiveEvent, EventEnvelope = eventEnvelope, DomainEvent = Encoding.UTF8.GetString(eventEnvelope.Event) });
