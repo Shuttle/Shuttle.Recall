@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
+using System.Transactions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -63,37 +65,81 @@ public class HostFixture
         }
     }
 
-    [Test]
-    public async Task Should_move_projections_back_when_removing_events_async()
+    [TestCase("/events/remove-from", """{ "sequenceNumberFromInclusive": 5 }""", false)]
+    [TestCase("/events/remove-from", """{ "sequenceNumberFromInclusive": 5 }""", true)]
+    [TestCase("/events/delete", """{ "sequenceNumbers": [5] }""", false)]
+    [TestCase("/events/delete", """{ "sequenceNumbers": [5] }""", true)]
+    public async Task Should_remove_events_and_move_projections_back_in_one_transaction_async(string path, string body, bool fails)
     {
         const string eventStoreName = "fixture-remove";
 
+        var transactions = new List<Transaction?>();
+        var status = TransactionStatus.InDoubt;
         var primitiveEventRepository = new Mock<IPrimitiveEventRepository>();
-        var projectionQuery = new Mock<IProjectionQuery>();
         var projectionRepository = new Mock<IProjectionRepository>();
 
-        primitiveEventRepository.Setup(m => m.RemoveAsync(It.Is<Query.PrimitiveEvent.Specification>(specification => specification.SequenceNumberStart == 5), It.IsAny<CancellationToken>())).ReturnsAsync(3);
-        projectionQuery.Setup(m => m.SearchAsync(It.Is<Query.Projection.Specification>(specification => specification.SequenceNumberStart == 5), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([new() { Name = "ahead", SequenceNumber = 7, FailureCount = 2, FailureMessage = "failed" }]);
+        primitiveEventRepository.Setup(m => m.RemoveAsync(It.Is<Query.PrimitiveEvent.Specification>(specification => specification.SequenceNumberStart == 5 || specification.SequenceNumbers.Single() == 5), It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                transactions.Add(Transaction.Current);
+                Transaction.Current!.TransactionCompleted += (_, e) => status = e.Transaction!.TransactionInformation.Status;
+            })
+            .ReturnsAsync(3);
+
+        var rewind = projectionRepository.Setup(m => m.RewindAsync(It.IsAny<CancellationToken>())).Callback(() => transactions.Add(Transaction.Current));
+
+        if (fails)
+        {
+            rewind.ThrowsAsync(new InvalidOperationException("rewind-failure"));
+        }
+        else
+        {
+            rewind.ReturnsAsync(1);
+        }
 
         await using var factory = _factory.WithWebHostBuilder(builder => builder
             .UseSetting($"{ApiOptions.SectionName}:EventStores:92:Name", eventStoreName)
             .ConfigureTestServices(services => services
                 .AddKeyedSingleton(eventStoreName, primitiveEventRepository.Object)
-                .AddKeyedSingleton(eventStoreName, projectionQuery.Object)
                 .AddKeyedSingleton(eventStoreName, projectionRepository.Object)));
         using var client = factory.CreateClient();
 
         client.DefaultRequestHeaders.Add(EventStoreContext.EventStoreHeaderName, eventStoreName);
 
-        using var response = await client.PostAsJsonAsync("/events/remove-from", new { sequenceNumberFromInclusive = 5 });
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
 
-        response.EnsureSuccessStatusCode();
+        if (fails)
+        {
+            var failed = false;
 
-        Assert.That((await response.Content.ReadFromJsonAsync<EventStoreResponse<int>>())!.Items, Is.EqualTo([3]));
+            try
+            {
+                using var response = await client.PostAsync(path, content);
 
-        projectionRepository.Verify(m => m.SaveAsync(It.Is<Projection>(projection => projection.Name == "ahead" && projection.SequenceNumber == 4 && projection.FailureCount == 2 && projection.FailureMessage == "failed"), It.IsAny<CancellationToken>()), Times.Once);
-        projectionRepository.VerifyNoOtherCalls();
+                failed = !response.IsSuccessStatusCode;
+            }
+            catch (InvalidOperationException ex) when (ex.Message == "rewind-failure")
+            {
+                failed = true;
+            }
+
+            Assert.That(failed, Is.True);
+        }
+        else
+        {
+            using var response = await client.PostAsync(path, content);
+
+            response.EnsureSuccessStatusCode();
+
+            if (path == "/events/remove-from")
+            {
+                Assert.That((await response.Content.ReadFromJsonAsync<EventStoreResponse<int>>())!.Items, Is.EqualTo([3]));
+            }
+        }
+
+        Assert.That(transactions, Has.Count.EqualTo(2));
+        Assert.That(transactions[0], Is.Not.Null.And.EqualTo(transactions[1]));
+        Assert.That(status, Is.EqualTo(fails ? TransactionStatus.Aborted : TransactionStatus.Committed));
     }
 
     [Test]

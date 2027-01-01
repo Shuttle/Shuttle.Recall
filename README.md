@@ -600,7 +600,7 @@ Reference `Shuttle.Recall` and `Shuttle.Plugins`, and register the following ser
 | `IPrimitiveEventRepository` | Permanently remove events, along with the unique keys of aggregates that no longer have any events. |
 | `IEventTypeQuery` | Search event types. |
 | `IProjectionQuery` | Search projections. |
-| `IProjectionRepository` | Save and reset projections, and clear their deferral. |
+| `IProjectionRepository` | Save and reset projections, clear their deferral, and move them back when events have been removed. |
 | `IEventStoreRebuilder` | Rebuild projections by clearing projection tables and resetting projections. |
 
 When a service has not been registered, only the endpoints that use it return an exception message:

@@ -127,6 +127,22 @@ COMMIT TRANSACTION;
         return (int)projectionsReset.Value;
     }
 
+    public async Task<int> RewindAsync(CancellationToken cancellationToken = default)
+    {
+        return await dbContext.Database.ExecuteSqlRawAsync(@$"
+UPDATE
+    p
+SET
+    [SequenceNumber] = pe.[MaximumSequenceNumber]
+FROM
+    [{schemaAccessor.Schema}].[Projection] p
+CROSS JOIN
+    (SELECT ISNULL(MAX([SequenceNumber]), 0) [MaximumSequenceNumber] FROM [{schemaAccessor.Schema}].[PrimitiveEvent]) pe
+WHERE
+    p.[SequenceNumber] > pe.[MaximumSequenceNumber]
+", cancellationToken);
+    }
+
     public async Task SaveAsync(Projection projection, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(schemaAccessor);

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Transactions;
 using Asp.Versioning;
 using Asp.Versioning.Builder;
 using Shuttle.Access.AspNetCore;
@@ -49,7 +50,8 @@ public static class EventEndpoints
             return Results.Ok(new EventStoreResponse<Event>());
         }
 
-        if (!eventStoreContext.TryGetService<IPrimitiveEventRepository>(out var primitiveEventRepository, out var exception))
+        if (!eventStoreContext.TryGetService<IPrimitiveEventRepository>(out var primitiveEventRepository, out var exception) ||
+            !eventStoreContext.TryGetService<IProjectionRepository>(out var projectionRepository, out exception))
         {
             return Results.Ok(new EventStoreResponse<Event> { Exception = exception });
         }
@@ -61,7 +63,7 @@ public static class EventEndpoints
 
         var specification = new Query.PrimitiveEvent.Specification().AddSequenceNumbers(model.SequenceNumbers);
 
-        await primitiveEventRepository.RemoveAsync(specification, cancellationToken);
+        await RemoveAsync(primitiveEventRepository, projectionRepository, specification, cancellationToken);
 
         return Results.Ok();
     }
@@ -126,7 +128,6 @@ public static class EventEndpoints
         }
 
         if (!eventStoreContext.TryGetService<IPrimitiveEventRepository>(out var primitiveEventRepository, out var exception) ||
-            !eventStoreContext.TryGetService<IProjectionQuery>(out var projectionQuery, out exception) ||
             !eventStoreContext.TryGetService<IProjectionRepository>(out var projectionRepository, out exception))
         {
             return Results.Ok(new EventStoreResponse<int> { Exception = exception });
@@ -137,17 +138,11 @@ public static class EventEndpoints
             return Results.BadRequest("The sequence number from which to remove events must be greater than zero.");
         }
 
-        var eventsRemoved = await primitiveEventRepository.RemoveAsync(new Query.PrimitiveEvent.Specification().WithSequenceNumberStart(model.SequenceNumberFromInclusive), cancellationToken);
-
-        // the sequence numbers are used again, so projections that are ahead would skip the events that are sequenced next
-        foreach (var projection in await projectionQuery.SearchAsync(new Query.Projection.Specification().WithSequenceNumberStart(model.SequenceNumberFromInclusive), cancellationToken))
-        {
-            await projectionRepository.SaveAsync(new(projection.Name, model.SequenceNumberFromInclusive - 1, projection.FailureCount, projection.DeferredUntil, projection.FailureMessage), cancellationToken);
-        }
+        var specification = new Query.PrimitiveEvent.Specification().WithSequenceNumberStart(model.SequenceNumberFromInclusive);
 
         return Results.Ok(new EventStoreResponse<int>
         {
-            Items = [eventsRemoved]
+            Items = [await RemoveAsync(primitiveEventRepository, projectionRepository, specification, cancellationToken)]
         });
     }
 
@@ -204,5 +199,19 @@ public static class EventEndpoints
         }
 
         return Results.Ok(new EventStoreResponse<Event> { Items = result });
+    }
+
+    // either the events are removed and the projections are moved back, or nothing is changed
+    private static async Task<int> RemoveAsync(IPrimitiveEventRepository primitiveEventRepository, IProjectionRepository projectionRepository, Query.PrimitiveEvent.Specification specification, CancellationToken cancellationToken)
+    {
+        using var transactionScope = new TransactionScope(TransactionScopeOption.Required, new TransactionOptions { IsolationLevel = IsolationLevel.Serializable }, TransactionScopeAsyncFlowOption.Enabled);
+
+        var eventsRemoved = await primitiveEventRepository.RemoveAsync(specification, cancellationToken);
+
+        await projectionRepository.RewindAsync(cancellationToken);
+
+        transactionScope.Complete();
+
+        return eventsRemoved;
     }
 }

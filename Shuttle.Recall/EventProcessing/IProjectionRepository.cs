@@ -18,5 +18,13 @@ public interface IProjectionRepository
     /// <returns>The number of projections that were reset.</returns>
     Task<int> ResetAsync(IEnumerable<string> names, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    ///     Moves the projections that are ahead of the last sequenced event back to that event.  The sequence numbers of the
+    ///     most recent events are used again once they have been removed, so a projection that remains ahead would skip the
+    ///     events that are sequenced next.  Invoke this in the same transaction as the removal.
+    /// </summary>
+    /// <returns>The number of projections that were moved back.</returns>
+    Task<int> RewindAsync(CancellationToken cancellationToken = default);
+
     Task SaveAsync(Projection projection, CancellationToken cancellationToken = default);
 }

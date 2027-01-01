@@ -7,7 +7,8 @@ public interface IPrimitiveEventRepository
     /// <summary>
     ///     Permanently removes the primitive events that match the specification, along with any unique keys of the aggregates
     ///     that no longer have any events.  Projections are not changed; since the sequence numbers of the most recent events
-    ///     may be used again once removed, projections that have processed them have to be moved back.
+    ///     may be used again once removed, use `IProjectionRepository.RewindAsync` in the
+    ///     same transaction to move back the projections that have processed them.
     /// </summary>
     /// <returns>The number of primitive events that were removed.</returns>
     Task<int> RemoveAsync(Query.PrimitiveEvent.Specification specification, CancellationToken cancellationToken = default);

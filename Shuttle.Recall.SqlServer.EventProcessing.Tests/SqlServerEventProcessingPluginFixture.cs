@@ -1,3 +1,4 @@
+using System.Transactions;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -259,6 +260,56 @@ INSERT INTO [{Schema}].[ReadModel] ([Id]) VALUES (1), (2);
 
             Assert.That(await ExecuteAsync($"SELECT COUNT(1) FROM [{Schema}].[PrimitiveEvent]"), Is.EqualTo(3));
             Assert.That(await ExecuteAsync($"SELECT COUNT(1) FROM [{Schema}].[IdKey]"), Is.EqualTo(2));
+        });
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Should_rewind_projections_in_the_transaction_that_removes_events_async(bool complete)
+    {
+        await ExerciseAsync(async serviceProvider =>
+        {
+            var primitiveEventRepository = serviceProvider.GetRequiredKeyedService<IPrimitiveEventRepository>(EventStoreName);
+            var projectionRepository = serviceProvider.GetRequiredKeyedService<IProjectionRepository>(EventStoreName);
+
+            using (var transactionScope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
+            {
+                Assert.That(await primitiveEventRepository.RemoveAsync(new Query.PrimitiveEvent.Specification().AddSequenceNumber(3)), Is.EqualTo(1));
+                Assert.That(await projectionRepository.RewindAsync(), Is.EqualTo(2));
+
+                if (complete)
+                {
+                    transactionScope.Complete();
+                }
+            }
+
+            var projections = await GetProjectionsAsync(serviceProvider);
+
+            Assert.That(projections["alpha"].SequenceNumber, Is.EqualTo(complete ? 2 : 3));
+            Assert.That(projections["alpha"].FailureCount, Is.EqualTo(2));
+            Assert.That(projections["beta"].SequenceNumber, Is.EqualTo(1));
+            Assert.That(projections["gamma"].SequenceNumber, Is.EqualTo(complete ? 2 : 3));
+            Assert.That(await ExecuteAsync($"SELECT COUNT(1) FROM [{Schema}].[PrimitiveEvent]"), Is.EqualTo(complete ? 2 : 3));
+            Assert.That(await ExecuteAsync($"SELECT COUNT(1) FROM [{Schema}].[IdKey]"), Is.EqualTo(complete ? 1 : 2));
+        });
+    }
+
+    [Test]
+    public async Task Should_only_rewind_projections_that_are_ahead_of_the_last_event_async()
+    {
+        await ExerciseAsync(async serviceProvider =>
+        {
+            var primitiveEventRepository = serviceProvider.GetRequiredKeyedService<IPrimitiveEventRepository>(EventStoreName);
+            var projectionRepository = serviceProvider.GetRequiredKeyedService<IProjectionRepository>(EventStoreName);
+
+            await primitiveEventRepository.RemoveAsync(new Query.PrimitiveEvent.Specification().AddSequenceNumber(2));
+
+            Assert.That(await projectionRepository.RewindAsync(), Is.Zero, "The sequence number of an earlier event is not used again.");
+
+            await primitiveEventRepository.RemoveAsync(new Query.PrimitiveEvent.Specification().WithSequenceNumberStart(1));
+
+            Assert.That(await projectionRepository.RewindAsync(), Is.EqualTo(3));
+            Assert.That((await GetProjectionsAsync(serviceProvider)).Values.Select(item => item.SequenceNumber), Is.All.Zero);
         });
     }
 
