@@ -539,9 +539,9 @@ Each implementation requires its binaries and a settings file, whose names are c
 | `{PLUGINS_FOLDER}/{plugin}` | The binaries of the implementation. The `PLUGINS_FOLDER` environment variable is optional and defaults to the `plugins` folder of the application. |
 | `{CONFIGURATION_FOLDER}/{plugin}.settings.json` | The settings of the implementation, next to `appsettings.json`. An implementation is only loaded when this file exists, and at least one is required. |
 
-| Plugin | Storage |
-| --- | --- |
-| [`Shuttle.Recall.SqlServer.EventProcessing`](Shuttle.Recall.SqlServer.EventProcessing/README.md#loading-as-a-plugin) | Sql Server |
+| Plugin | Storage | Docker image |
+| --- | --- | --- |
+| [`Shuttle.Recall.SqlServer.EventProcessing`](Shuttle.Recall.SqlServer.EventProcessing/README.md#loading-as-a-plugin) | Sql Server | `shuttle/recall-eventprocessing-sqlserver` |
 
 The event stores are listed in `appsettings.json`, without any details of the storage:
 
@@ -594,6 +594,36 @@ The launch profile uses the `plugins` folder in the root of this repository, whi
 
 ```powershell
 dotnet publish Shuttle.Recall.SqlServer.EventProcessing -c Release -o plugins/Shuttle.Recall.SqlServer.EventProcessing
+```
+
+The Docker images are an alternative that requires neither PowerShell nor the .NET SDK. Each contains only the binaries of the plugin, for `linux-x64`, and its tag is the version of the `Shuttle.Recall` packages.
+
+When it runs, the container copies the plugin folder to the volume that is mounted at `/target`, and then exits. The application uses the same volume as its `PLUGINS_FOLDER`. The container may be an init container, or a container that runs before the application:
+
+```powershell
+docker run --rm -v my-plugins:/target shuttle/recall-eventprocessing-sqlserver:{version}
+docker run -v my-plugins:/app/plugins:ro my-application:1.0.0
+```
+
+The folder of the plugin is replaced when it already exists, and any others remain, so more than one plugin may be copied to the same volume.
+
+The binaries may also be included in an image that is based on that of the application:
+
+```dockerfile
+FROM my-application:1.0.0
+
+COPY --from=shuttle/recall-eventprocessing-sqlserver:{version} /plugins/ /app/plugins/
+```
+
+The settings file is not part of the image.
+
+### Building the images
+
+The images are built from the released packages, so the packages of that version have to be available from a NuGet source first:
+
+```powershell
+dotnet msbuild .package/package.msbuild /p:Version={version}
+./.package/docker-push.ps1
 ```
 
 ### Implementing a plugin

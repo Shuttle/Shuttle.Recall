@@ -1,0 +1,8 @@
+FROM busybox:stable
+
+ARG PLUGIN
+
+COPY ./deployment/plugins/${PLUGIN}/ /plugins/${PLUGIN}/
+
+# Only the folder of this plugin is replaced, so the volume may be shared with other plugins.
+CMD ["sh", "-c", "set -e; if [ ! -d /target ]; then echo 'Mount a volume at /target.' >&2; exit 1; fi; for plugin in /plugins/*; do name=$(basename \"$plugin\"); rm -rf \"/target/$name\"; cp -r \"$plugin\" /target/; echo \"Copied plugin '$name'.\"; done"]

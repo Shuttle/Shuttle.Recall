@@ -1,0 +1,25 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Package" ToolsVersion="15">
+    <PropertyGroup>
+        <LinuxRuntimeIdentifier>linux-x64</LinuxRuntimeIdentifier>
+        <Version>$(Version)</Version>
+        <PluginsFolder>$(MSBuildProjectDirectory)/deployment/plugins</PluginsFolder>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- When changing these, also change docker-push.ps1 and README.md. -->
+        <Plugin Include="Shuttle.Recall.SqlServer.EventProcessing" ImageName="shuttle/recall-eventprocessing-sqlserver" />
+    </ItemGroup>
+
+    <!-- The images contain the released packages, so these have to be available from a NuGet source. -->
+    <Target Name="Package">
+        <Error Condition="'$(Version)' == ''" Text="Version property is required. Use /p:Version={version}" />
+
+        <RemoveDir Directories="$(PluginsFolder)" />
+
+        <Exec
+            Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)/get-plugin.ps1&quot; -Package @(Plugin, ',') -Version $(Version) -Runtime $(LinuxRuntimeIdentifier) -OutputFolder &quot;$(PluginsFolder)&quot;" />
+
+        <Exec
+            Command="docker build -t %(Plugin.ImageName):$(Version) --build-arg PLUGIN=%(Plugin.Identity) -f &quot;$(MSBuildProjectDirectory)/dockerfile-plugin&quot; &quot;$(MSBuildProjectDirectory)&quot;" />
+    </Target>
+</Project>

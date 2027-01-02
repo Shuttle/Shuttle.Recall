@@ -1,4 +1,10 @@
 <Solution>
+  <Folder Name="/.package/">
+    <File Path=".package/docker-push.ps1" />
+    <File Path=".package/dockerfile-plugin" />
+    <File Path=".package/get-plugin.ps1" />
+    <File Path=".package/package.msbuild" />
+  </Folder>
   <Folder Name="/Solution Items/">
     <File Path=".gitignore" />
     <File Path="Directory.Build.props" />
