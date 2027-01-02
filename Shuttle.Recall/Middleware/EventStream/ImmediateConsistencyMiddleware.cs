@@ -71,31 +71,70 @@ public class ImmediateConsistencyMiddleware(IOptions<RecallOptions> recallOption
             throw new ApplicationException(Resources.ImmediateConsistencyProjectionEventServiceException);
         }
 
-        foreach (var primitiveEvent in primitiveEvents)
+        foreach (var projectionName in projectionNames)
         {
-            var eventEnvelope = eventEnvelopes.SingleOrDefault(item => item.Version == primitiveEvent.Version);
-            var domainEvent = domainEvents.SingleOrDefault(item => item.Version == primitiveEvent.Version);
+            var projectionConfiguration = projections.FirstOrDefault(item => item.Name.Equals(projectionName));
+            var projectionPrimitiveEvents = new List<PrimitiveEvent>();
 
-            if (eventEnvelope == null || domainEvent == null)
+            foreach (var primitiveEvent in primitiveEvents)
+            {
+                var eventEnvelope = eventEnvelopes.SingleOrDefault(item => item.Version == primitiveEvent.Version);
+                var domainEvent = domainEvents.SingleOrDefault(item => item.Version == primitiveEvent.Version);
+
+                if (eventEnvelope != null && domainEvent != null && (projectionConfiguration == null || projectionConfiguration.HandlesEventType(domainEvent.Event.GetType())))
+                {
+                    projectionPrimitiveEvents.Add(primitiveEvent);
+                }
+            }
+
+            if (projectionPrimitiveEvents.Count == 0)
             {
                 continue;
             }
 
-            foreach (var projectionName in projectionNames)
-            {
-                try
-                {
-                    var handled = await Guard.AgainstNull(eventHandlerInvoker).InvokeImmediateAsync(context, new(projectionName, 0), eventEnvelope, domainEvent.Event, primitiveEvent, cancellationToken).ConfigureAwait(false);
+            var settled = new HashSet<PrimitiveEvent>();
+            PrimitiveEvent? previous = null;
 
-                    if (handled)
-                    {
-                        await projectionEventService.ProjectionEventHandledAsync(projectionName, primitiveEvent.EventId, cancellationToken).ConfigureAwait(false);
-                    }
-                }
-                catch (Exception ex)
+            try
+            {
+                await projectionEventService.HandleImmediatelyAsync(projectionName, projectionPrimitiveEvents, async primitiveEvent =>
                 {
-                    await options.EventProcessing.ImmediateConsistencyFailed.InvokeAsync(new(projectionName, primitiveEvent, ex, context), cancellationToken).ConfigureAwait(false);
+                    // the previous event has been recorded as handled once the next one is attempted
+                    if (previous != null)
+                    {
+                        settled.Add(previous);
+                    }
+
+                    previous = primitiveEvent;
+
+                    try
+                    {
+                        return await Guard.AgainstNull(eventHandlerInvoker).InvokeImmediateAsync(context, new(projectionName, 0), eventEnvelopes.Single(item => item.Version == primitiveEvent.Version), domainEvents.Single(item => item.Version == primitiveEvent.Version).Event, primitiveEvent, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        settled.Add(primitiveEvent);
+
+                        await FailedAsync(primitiveEvent, ex).ConfigureAwait(false);
+
+                        return false;
+                    }
+                }, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                // e.g. the projection could not be locked: the events that have not been handled, or recorded as such, are left to the eventual event processor
+                foreach (var primitiveEvent in projectionPrimitiveEvents.Where(item => !settled.Contains(item)))
+                {
+                    await FailedAsync(primitiveEvent, ex).ConfigureAwait(false);
                 }
+            }
+
+            continue;
+
+            async Task FailedAsync(PrimitiveEvent primitiveEvent, Exception exception)
+            {
+                await options.EventProcessing.ImmediateConsistencyFailed.InvokeAsync(new(projectionName, primitiveEvent, exception, context), cancellationToken).ConfigureAwait(false);
             }
         }
     }

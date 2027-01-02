@@ -14,11 +14,13 @@ public interface IProjectionEventService
     Task EventProcessingFailedAsync(IMiddlewareContext<EventProcessingState> context, Exception exception, CancellationToken cancellationToken = default);
 
     /// <summary>
-    ///     Records that <paramref name="projectionName" /> has already handled the event identified by
-    ///     <paramref name="eventId" />, via immediate consistency. The eventual event processor uses this to skip
-    ///     re-invoking the handler for that event while still advancing the projection's checkpoint across it.
+    ///     Invokes <paramref name="handle" /> for each of the events that have just been saved to an event stream, in order,
+    ///     for immediate consistency.  The eventual event processor may not process the projection in the meantime, and events
+    ///     that it has already processed are skipped.
+    ///     When <paramref name="handle" /> returns `true` the event is recorded as handled, which the eventual event processor
+    ///     uses to skip re-invoking the handler for that event while still advancing the projection's checkpoint across it.
     /// </summary>
-    Task ProjectionEventHandledAsync(string projectionName, Guid eventId, CancellationToken cancellationToken = default);
+    Task HandleImmediatelyAsync(string projectionName, IReadOnlyCollection<PrimitiveEvent> primitiveEvents, Func<PrimitiveEvent, Task<bool>> handle, CancellationToken cancellationToken = default);
 
     Task<ProjectionEvent?> RetrieveAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default);
 }

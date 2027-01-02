@@ -34,7 +34,7 @@ public class UnavailableProjectionEventService : IProjectionEventService
         throw Unavailable();
     }
 
-    public Task ProjectionEventHandledAsync(string projectionName, Guid eventId, CancellationToken cancellationToken = default)
+    public Task HandleImmediatelyAsync(string projectionName, IReadOnlyCollection<PrimitiveEvent> primitiveEvents, Func<PrimitiveEvent, Task<bool>> handle, CancellationToken cancellationToken = default)
     {
         throw Unavailable();
     }

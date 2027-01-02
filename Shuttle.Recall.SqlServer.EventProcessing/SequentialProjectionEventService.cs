@@ -1,15 +1,20 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Data;
+using System.Transactions;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using Shuttle.Contract;
 using Shuttle.Middleware;
 using Shuttle.Recall.SqlServer.Storage;
+using IsolationLevel = System.Data.IsolationLevel;
 
 namespace Shuttle.Recall.SqlServer.EventProcessing;
 
-public class SequentialProjectionEventService(IOptions<RecallOptions> recallOptions, ISequentialProjectionEventServiceContext sequentialProjectionEventServiceContext, SqlServerStorageDbContext sqlServerStorageDbContext, SqlServerEventProcessingDbContext sqlServerEventProcessingDbContext, IProjectionRepository projectionRepository, IProjectionQuery projectionQuery, IProjectionEligibilityQuery projectionEligibilityQuery, IPrimitiveEventQuery primitiveEventQuery, IImmediateProjectionEventRepository immediateProjectionEventRepository)
+public class SequentialProjectionEventService(IOptions<RecallOptions> recallOptions, IOptions<SqlServerStorageOptions> sqlServerStorageOptions, IOptions<SqlServerEventProcessingOptions> sqlServerEventProcessingOptions, ISqlServerStorageSchemaAccessor schemaAccessor, ISequentialProjectionEventServiceContext sequentialProjectionEventServiceContext, SqlServerStorageDbContext sqlServerStorageDbContext, SqlServerEventProcessingDbContext sqlServerEventProcessingDbContext, IProjectionRepository projectionRepository, IProjectionQuery projectionQuery, IProjectionEligibilityQuery projectionEligibilityQuery, IPrimitiveEventQuery primitiveEventQuery, IImmediateProjectionEventRepository immediateProjectionEventRepository)
     : IProjectionEventService
 {
+    private readonly HashSet<string> _immediateProjectionNames = [];
     private readonly IImmediateProjectionEventRepository _immediateProjectionEventRepository = Guard.AgainstNull(immediateProjectionEventRepository);
     private readonly IPrimitiveEventQuery _primitiveEventQuery = Guard.AgainstNull(primitiveEventQuery);
     private readonly IProjectionEligibilityQuery _projectionEligibilityQuery = Guard.AgainstNull(projectionEligibilityQuery);
@@ -90,9 +95,107 @@ public class SequentialProjectionEventService(IOptions<RecallOptions> recallOpti
         return new(new(projection.Name, projection.SequenceNumber, projection.FailureCount, failureMessage: projection.FailureMessage), primitiveEvent, alreadyHandled);
     }
 
-    public async Task ProjectionEventHandledAsync(string projectionName, Guid eventId, CancellationToken cancellationToken = default)
+    public async Task HandleImmediatelyAsync(string projectionName, IReadOnlyCollection<PrimitiveEvent> primitiveEvents, Func<PrimitiveEvent, Task<bool>> handle, CancellationToken cancellationToken = default)
     {
-        await _immediateProjectionEventRepository.SaveAsync(projectionName, eventId, cancellationToken);
+        Guard.AgainstEmpty(projectionName);
+        Guard.AgainstNull(primitiveEvents);
+        Guard.AgainstNull(handle);
+
+        if (primitiveEvents.Count == 0)
+        {
+            return;
+        }
+
+        // Events saved in a transaction only become visible to the background processing once they, and the record that they
+        // have been handled, are committed.  Waiting for a lock here could also block a background transaction that in turn
+        // waits for this one.  A handler that saves events for its own projection already has the lock.
+        if (Transaction.Current != null || _sqlServerStorageDbContext.Database.CurrentTransaction != null || !_immediateProjectionNames.Add(projectionName))
+        {
+            await HandleAsync(primitiveEvents);
+
+            return;
+        }
+
+        try
+        {
+            // A separate connection is used so that the work of the handlers does not become part of this transaction.
+            await using var connection = new SqlConnection(sqlServerStorageOptions.Value.ConnectionString);
+            await connection.OpenAsync(cancellationToken);
+            await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
+            var processedVersions = await LockProjectionAsync(connection, transaction, projectionName, primitiveEvents, cancellationToken);
+
+            await HandleAsync(primitiveEvents.Where(item => !processedVersions.Contains(item.Version)));
+        }
+        finally
+        {
+            _immediateProjectionNames.Remove(projectionName);
+        }
+
+        return;
+
+        async Task HandleAsync(IEnumerable<PrimitiveEvent> items)
+        {
+            foreach (var primitiveEvent in items)
+            {
+                if (await handle(primitiveEvent))
+                {
+                    await _immediateProjectionEventRepository.SaveAsync(projectionName, primitiveEvent.EventId, cancellationToken);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Locks the row of the projection for the duration of the transaction, as `IProjectionQuery.GetPendingAsync` does for
+    ///     the background processing, which skips a locked projection.  Returns the versions of the given events that the
+    ///     background processing has already moved past.
+    /// </summary>
+    private async Task<HashSet<int>> LockProjectionAsync(SqlConnection connection, SqlTransaction transaction, string projectionName, IReadOnlyCollection<PrimitiveEvent> primitiveEvents, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+
+        command.Transaction = transaction;
+        command.CommandTimeout = (int)Math.Ceiling(sqlServerEventProcessingOptions.Value.ImmediateConsistencyLockTimeout.TotalSeconds + sqlServerStorageOptions.Value.CommandTimeout.TotalSeconds);
+        command.CommandText = $@"
+SET LOCK_TIMEOUT {(int)sqlServerEventProcessingOptions.Value.ImmediateConsistencyLockTimeout.TotalMilliseconds};
+
+DECLARE @SequenceNumber BIGINT;
+
+SELECT
+    @SequenceNumber = [SequenceNumber]
+FROM
+    [{schemaAccessor.Schema}].[Projection] WITH (UPDLOCK, ROWLOCK)
+WHERE
+    [Name] = @Name;
+
+SELECT
+    [Version]
+FROM
+    [{schemaAccessor.Schema}].[PrimitiveEvent]
+WHERE
+    [Id] = @Id
+AND
+    [Version] BETWEEN @VersionStart AND @VersionEnd
+AND
+    [SequenceNumber] <= @SequenceNumber;
+";
+
+        command.Parameters.Add(new SqlParameter("@Name", SqlDbType.NVarChar, 650) { Value = projectionName });
+        command.Parameters.Add(new SqlParameter("@Id", primitiveEvents.First().Id));
+        command.Parameters.Add(new SqlParameter("@VersionStart", primitiveEvents.Min(item => item.Version)));
+        command.Parameters.Add(new SqlParameter("@VersionEnd", primitiveEvents.Max(item => item.Version)));
+
+        var result = new HashSet<int>();
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            result.Add(reader.GetInt32(0));
+        }
+
+        return result;
     }
 
     public async Task DeferAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default)

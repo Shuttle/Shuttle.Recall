@@ -35,7 +35,7 @@ public class UnavailableProjectionEventServiceFixture
         Assert.ThrowsAsync<InvalidOperationException>(async () => await service.AcknowledgeAsync(context));
         Assert.ThrowsAsync<InvalidOperationException>(async () => await service.DeferAsync(context));
         Assert.ThrowsAsync<InvalidOperationException>(async () => await service.EventProcessingFailedAsync(context, new ApplicationException()));
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await service.ProjectionEventHandledAsync("projection", Guid.NewGuid()));
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await service.HandleImmediatelyAsync("projection", [], _ => Task.FromResult(true)));
     }
 
     [Test]

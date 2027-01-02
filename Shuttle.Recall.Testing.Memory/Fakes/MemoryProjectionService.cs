@@ -117,9 +117,12 @@ public class MemoryProjectionEventService(IOptions<RecallOptions> recallOptions,
 
     // This naive implementation does not track immediately-handled events, so the eventual event processor will
     // simply re-invoke the handler for this projection/event pair -- harmless for the fixtures that use it.
-    public Task ProjectionEventHandledAsync(string projectionName, Guid eventId, CancellationToken cancellationToken = default)
+    public async Task HandleImmediatelyAsync(string projectionName, IReadOnlyCollection<PrimitiveEvent> primitiveEvents, Func<PrimitiveEvent, Task<bool>> handle, CancellationToken cancellationToken = default)
     {
-        return Task.CompletedTask;
+        foreach (var primitiveEvent in primitiveEvents)
+        {
+            await handle(primitiveEvent);
+        }
     }
 
     public async Task AcknowledgeAsync(IMiddlewareContext<EventProcessingState> context, CancellationToken cancellationToken = default)

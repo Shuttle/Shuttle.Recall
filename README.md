@@ -114,7 +114,9 @@ By default, a projection only ever processes an event once the background `IEven
 
 These `IncludedProjections`/`ExcludedProjections` only decide which projections are handled immediately — they are separate from, and have no effect on, the `EventProcessing.IncludedProjections`/`ExcludedProjections` above, which decide which projections the eventual `IEventProcessor` handles at all.
 
-If a projection's handler throws while being invoked immediately, the event is not lost: `EventProcessing.ImmediateConsistencyFailed` is raised, and the eventual `IEventProcessor` will still pick up and retry the event on its next pass.
+The events of a save are handled by one projection at a time, in order, before the next projection handles them. While a projection handles events immediately, the eventual `IEventProcessor` does not process that projection.
+
+If a projection's handler throws while being invoked immediately, or the projection remains busy in the `IEventProcessor` for too long, the event is not lost: `EventProcessing.ImmediateConsistencyFailed` is raised, and the eventual `IEventProcessor` will still pick up and retry the event on its next pass.
 
 ```csharp
 options.EventProcessing.ImmediateConsistencyFailed += (args, cancellationToken) =>

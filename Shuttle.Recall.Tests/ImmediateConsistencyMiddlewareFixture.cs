@@ -44,6 +44,26 @@ public class ImmediateConsistencyMiddlewareFixture
         return TestMiddlewareContext.Create(state, serviceProvider);
     }
 
+    private static Mock<IProjectionEventService> CreateProjectionEventService(List<(string ProjectionName, Guid EventId)> handled)
+    {
+        var result = new Mock<IProjectionEventService>();
+
+        result
+            .Setup(m => m.HandleImmediatelyAsync(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<PrimitiveEvent>>(), It.IsAny<Func<PrimitiveEvent, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string projectionName, IReadOnlyCollection<PrimitiveEvent> primitiveEvents, Func<PrimitiveEvent, Task<bool>> handle, CancellationToken _) =>
+            {
+                foreach (var primitiveEvent in primitiveEvents)
+                {
+                    if (await handle(primitiveEvent))
+                    {
+                        handled.Add((projectionName, primitiveEvent.EventId));
+                    }
+                }
+            });
+
+        return result;
+    }
+
     private static Task NextAsync(CancellationToken cancellationToken)
     {
         return Task.CompletedTask;
@@ -101,7 +121,8 @@ public class ImmediateConsistencyMiddlewareFixture
             .Setup(m => m.InvokeImmediateAsync(It.IsAny<IMiddlewareContext>(), It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
-        var projectionEventService = new Mock<IProjectionEventService>();
+        var handled = new List<(string ProjectionName, Guid EventId)>();
+        var projectionEventService = CreateProjectionEventService(handled);
 
         var services = new ServiceCollection();
 
@@ -126,7 +147,7 @@ public class ImmediateConsistencyMiddlewareFixture
 
         await middleware.InvokeAsync(context, NextAsync);
 
-        projectionEventService.Verify(m => m.ProjectionEventHandledAsync("projection-1", primitiveEvent.EventId, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(handled.Count(item => item == ("projection-1", primitiveEvent.EventId)), Is.EqualTo(1));
     }
 
     [Test]
@@ -161,7 +182,8 @@ public class ImmediateConsistencyMiddlewareFixture
             .Setup(m => m.InvokeImmediateAsync(It.IsAny<IMiddlewareContext>(), It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
-        var projectionEventService = new Mock<IProjectionEventService>();
+        var handled = new List<(string ProjectionName, Guid EventId)>();
+        var projectionEventService = CreateProjectionEventService(handled);
 
         var services = new ServiceCollection();
 
@@ -180,7 +202,7 @@ public class ImmediateConsistencyMiddlewareFixture
 
         await middleware.InvokeAsync(context, NextAsync);
 
-        projectionEventService.Verify(m => m.ProjectionEventHandledAsync("projection-1", primitiveEvent.EventId, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(handled.Count(item => item == ("projection-1", primitiveEvent.EventId)), Is.EqualTo(1));
     }
 
     [Test]
@@ -194,7 +216,8 @@ public class ImmediateConsistencyMiddlewareFixture
             .Setup(m => m.InvokeImmediateAsync(It.IsAny<IMiddlewareContext>(), It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("handler failed"));
 
-        var projectionEventService = new Mock<IProjectionEventService>();
+        var handled = new List<(string ProjectionName, Guid EventId)>();
+        var projectionEventService = CreateProjectionEventService(handled);
 
         var services = new ServiceCollection();
 
@@ -224,7 +247,7 @@ public class ImmediateConsistencyMiddlewareFixture
 
         Assert.That(failedProjectionName, Is.EqualTo("projection-1"));
 
-        projectionEventService.Verify(m => m.ProjectionEventHandledAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.That(handled, Is.Empty);
     }
 
     [Test]
@@ -238,7 +261,8 @@ public class ImmediateConsistencyMiddlewareFixture
             .Setup(m => m.InvokeImmediateAsync(It.IsAny<IMiddlewareContext>(), It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
-        var projectionEventService = new Mock<IProjectionEventService>();
+        var handled = new List<(string ProjectionName, Guid EventId)>();
+        var projectionEventService = CreateProjectionEventService(handled);
 
         var services = new ServiceCollection();
 
@@ -261,8 +285,8 @@ public class ImmediateConsistencyMiddlewareFixture
 
         await middleware.InvokeAsync(context, NextAsync);
 
-        projectionEventService.Verify(m => m.ProjectionEventHandledAsync("projection-1", primitiveEvent.EventId, It.IsAny<CancellationToken>()), Times.Once);
-        projectionEventService.Verify(m => m.ProjectionEventHandledAsync("projection-2", primitiveEvent.EventId, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(handled.Count(item => item == ("projection-1", primitiveEvent.EventId)), Is.EqualTo(1));
+        Assert.That(handled.Count(item => item == ("projection-2", primitiveEvent.EventId)), Is.EqualTo(1));
     }
 
     [Test]
@@ -276,7 +300,8 @@ public class ImmediateConsistencyMiddlewareFixture
             .Setup(m => m.InvokeImmediateAsync(It.IsAny<IMiddlewareContext>(), It.IsAny<Projection>(), eventEnvelope, It.IsAny<object>(), primitiveEvent, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
-        var projectionEventService = new Mock<IProjectionEventService>();
+        var handled = new List<(string ProjectionName, Guid EventId)>();
+        var projectionEventService = CreateProjectionEventService(handled);
 
         var services = new ServiceCollection();
 
@@ -300,7 +325,45 @@ public class ImmediateConsistencyMiddlewareFixture
 
         await middleware.InvokeAsync(context, NextAsync);
 
-        projectionEventService.Verify(m => m.ProjectionEventHandledAsync("projection-1", primitiveEvent.EventId, It.IsAny<CancellationToken>()), Times.Once);
-        projectionEventService.Verify(m => m.ProjectionEventHandledAsync("projection-2", It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.That(handled.Count(item => item == ("projection-1", primitiveEvent.EventId)), Is.EqualTo(1));
+        Assert.That(handled.Count(item => item.ProjectionName == "projection-2"), Is.Zero);
+    }
+
+    [Test]
+    public async Task Should_raise_immediate_consistency_failed_when_the_projection_cannot_be_locked_async()
+    {
+        var (eventStream, eventEnvelope, primitiveEvent) = CreateSavedEvent();
+        var eventHandlerInvoker = new Mock<IEventHandlerInvoker>();
+        var projectionEventService = new Mock<IProjectionEventService>();
+        var failures = new List<(string, Guid, string)>();
+
+        projectionEventService
+            .Setup(m => m.HandleImmediatelyAsync("projection-1", It.IsAny<IReadOnlyCollection<PrimitiveEvent>>(), It.IsAny<Func<PrimitiveEvent, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TimeoutException("locked"));
+
+        var eventProcessorConfiguration = new EventProcessorConfiguration();
+
+        eventProcessorConfiguration.GetProjection("projection-1").AddHandlerEventType(typeof(EventA));
+        eventProcessorConfiguration.GetProjection("projection-2");
+
+        var options = new RecallOptions();
+
+        options.EventProcessing.ImmediateConsistency.Enabled = true;
+        options.EventProcessing.ImmediateConsistencyFailed += (args, _) =>
+        {
+            failures.Add((args.ProjectionName, args.PrimitiveEvent.EventId, args.Exception.Message));
+
+            return Task.CompletedTask;
+        };
+
+        await using var serviceProvider = new ServiceCollection().AddSingleton(projectionEventService.Object).BuildServiceProvider();
+
+        await new ImmediateConsistencyMiddleware(Options.Create(options), eventHandlerInvoker.Object, eventProcessorConfiguration).InvokeAsync(CreateContext(eventStream, eventEnvelope, primitiveEvent, serviceProvider), NextAsync);
+
+        Assert.That(failures, Is.EqualTo(new[] { ("projection-1", primitiveEvent.EventId, "locked") }));
+
+        eventHandlerInvoker.VerifyNoOtherCalls();
+        // a projection that does not handle the event is not locked
+        projectionEventService.Verify(m => m.HandleImmediatelyAsync("projection-2", It.IsAny<IReadOnlyCollection<PrimitiveEvent>>(), It.IsAny<Func<PrimitiveEvent, Task<bool>>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }
